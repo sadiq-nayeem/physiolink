@@ -99,19 +99,19 @@ const PatientsPage = () => {
         ) : (
           <div className="space-y-3">
             {filteredPatients.map((patient) => (
-              <Card
+              <div
                 key={patient.id}
                 onClick={() => navigate(`/patients/${patient.id}`)}
-                className="flex items-center gap-4"
+                className="flex items-center gap-4 p-4 bg-white rounded-xl border border-slate-200 shadow-sm hover:border-primary/50 hover:shadow-md transition-all cursor-pointer text-left"
               >
-                <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xl shrink-0">
+                <div className="w-14 h-14 rounded-full flex items-center justify-center font-bold text-xl shrink-0" style={{ backgroundColor: '#0d7ff2', color: 'white' }}>
                   {patient.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                  <h3 className="font-semibold text-slate-900 truncate">
                     {patient.name}
                   </h3>
-                  <div className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center gap-1 text-sm text-slate-500">
                     <Phone size={14} />
                     <span>{patient.phone}</span>
                   </div>
@@ -125,11 +125,11 @@ const PatientsPage = () => {
                     setSelectedPatient(patient)
                     setShowDeleteModal(true)
                   }}
-                  className="p-2 rounded-full hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors"
+                  className="p-2 rounded-full hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors shrink-0"
                 >
                   <MoreVertical size={20} />
                 </button>
-              </Card>
+              </div>
             ))}
           </div>
         )}

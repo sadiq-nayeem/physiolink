@@ -4,6 +4,7 @@ import { ArrowLeft, Share2, Copy, Check, Phone, Calendar } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
 import Header from '../components/layout/Header'
+import BottomNav from '../components/layout/BottomNav'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import Modal from '../components/ui/Modal'
@@ -273,6 +274,8 @@ const PlanDetailPage = () => {
           )}
         </div>
       </Modal>
+
+      <BottomNav />
     </div>
   )
 }

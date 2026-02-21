@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
 import { useExercises } from '../hooks/useExercises'
 import Header from '../components/layout/Header'
+import BottomNav from '../components/layout/BottomNav'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Textarea from '../components/ui/Textarea'
@@ -445,6 +446,9 @@ const AssessmentPage = () => {
           Create Treatment Plan
         </Button>
       </main>
+    </div>
+
+      <BottomNav />
     </div>
   )
 }
