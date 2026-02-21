@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Phone, MoreVertical, Users } from 'lucide-react'
 import { usePatients } from '../hooks/usePatients'
 import Header from '../components/layout/Header'
+import BottomNav from '../components/layout/BottomNav'
 import Modal from '../components/ui/Modal'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -211,6 +212,8 @@ const PatientsPage = () => {
           </div>
         </div>
       </Modal>
+
+      <BottomNav />
     </div>
   )
 }

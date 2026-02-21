@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Play, Edit, Trash2, Youtube, Dumbbell } from 'lucide-react'
 import { useExercises } from '../hooks/useExercises'
 import Header from '../components/layout/Header'
+import BottomNav from '../components/layout/BottomNav'
 import Modal from '../components/ui/Modal'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -166,7 +167,7 @@ const ExercisesPage = () => {
   )
 
   return (
-    <div className="min-h-screen bg-background-light pb-24">
+    <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
       <Header title="Exercise Library" />
 
       <main className="max-w-mobile mx-auto px-4 pt-6 space-y-4">
@@ -312,6 +313,8 @@ const ExercisesPage = () => {
           </div>
         </div>
       </Modal>
+
+      <BottomNav />
     </div>
   )
 }

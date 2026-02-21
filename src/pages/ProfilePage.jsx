@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut, User, Mail } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import Header from '../components/layout/Header'
+import BottomNav from '../components/layout/BottomNav'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 
@@ -58,6 +59,8 @@ const ProfilePage = () => {
           Sign Out
         </Button>
       </main>
+
+      <BottomNav />
     </div>
   )
 }

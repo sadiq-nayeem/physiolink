@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Minus, Check, Search, Youtube } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { ArrowLeft, Plus, Minus, Check, Search, Youtube, FlaskConical } from 'lucide-react'
+import { useAuth } from '../hooks/useAuth'
+import { usePatients } from '../hooks/usePatients'
 import { useExercises } from '../hooks/useExercises'
 import Header from '../components/layout/Header'
 import Button from '../components/ui/Button'
@@ -12,9 +13,13 @@ import Card from '../components/ui/Card'
 const AssessmentPage = () => {
   const { patientId } = useParams()
   const navigate = useNavigate()
+  const { isDemo } = useAuth()
+  const { patients } = usePatients()
   const { exercises, getYoutubeId } = useExercises()
+
   const [patient, setPatient] = useState(null)
   const [step, setStep] = useState(1)
+  const [plans, setPlans] = useState([])
 
   // Assessment data
   const [assessment, setAssessment] = useState({
@@ -30,18 +35,14 @@ const AssessmentPage = () => {
   const [searchExercises, setSearchExercises] = useState('')
 
   useEffect(() => {
-    fetchPatient()
-  }, [patientId])
+    // Find patient from patients list (works for both demo and real mode)
+    const foundPatient = patients.find(p => p.id === patientId)
+    setPatient(foundPatient || null)
 
-  const fetchPatient = async () => {
-    const { data } = await supabase
-      .from('patients')
-      .select('*')
-      .eq('id', patientId)
-      .single()
-
-    setPatient(data)
-  }
+    // Load existing plans for this patient
+    const existingPlans = JSON.parse(localStorage.getItem(`demo-plans-${patientId}`) || '[]')
+    setPlans(existingPlans)
+  }, [patientId, patients])
 
   const toggleExercise = (exercise) => {
     const exists = selectedExercises.find(e => e.id === exercise.id)
@@ -74,36 +75,56 @@ const AssessmentPage = () => {
     try {
       const share_token = crypto.randomUUID()
 
-      const { data, error } = await supabase
-        .from('treatment_plans')
-        .insert({
-          patient_id: patientId,
-          share_token,
-          assessment_data: assessment,
-          exercises: selectedExercises.map(e => ({
-            id: e.id,
-            title: e.title,
-            youtube_url: e.youtube_url,
-            description: e.description,
-            sets: e.assigned_sets,
-            reps: e.assigned_reps,
-          })),
-        })
-        .select('share_token')
-        .single()
+      const planData = {
+        id: crypto.randomUUID(),
+        patient_id: patientId,
+        share_token,
+        assessment_data: assessment,
+        exercises: selectedExercises.map(e => ({
+          id: e.id,
+          title: e.title,
+          youtube_url: e.youtube_url,
+          description: e.description,
+          sets: e.assigned_sets,
+          reps: e.assigned_reps,
+        })),
+        created_at: new Date().toISOString(),
+      }
 
-      if (error) throw error
+      if (isDemo) {
+        // Demo mode - save to localStorage
+        const updatedPlans = [...plans, planData]
+        setPlans(updatedPlans)
+        localStorage.setItem(`demo-plans-${patientId}`, JSON.stringify(updatedPlans))
+        localStorage.setItem(`demo-plan-${share_token}`, JSON.stringify(planData))
+        navigate(`/plans/${share_token}`)
+      } else {
+        // Real mode - save to Supabase
+        const { data, error } = await supabase
+          .from('treatment_plans')
+          .insert({
+            patient_id: patientId,
+            share_token,
+            assessment_data: assessment,
+            exercises: selectedExercises.map(e => ({
+              id: e.id,
+              title: e.title,
+              youtube_url: e.youtube_url,
+              description: e.description,
+              sets: e.assigned_sets,
+              reps: e.assigned_reps,
+            })),
+          })
+          .select('share_token')
+          .single()
 
-      // Navigate to plan view with share option
-      navigate(`/plans/${data.share_token}`)
+        if (error) throw error
+        navigate(`/plans/${data.share_token}`)
+      }
     } catch (error) {
       alert('Error creating plan: ' + error.message)
     }
   }
-
-  const filteredExercises = exercises.filter(ex =>
-    ex.title.toLowerCase().includes(searchExercises.toLowerCase())
-  )
 
   const redFlagsList = [
     { id: 'fever', label: 'Fever', icon: '🌡️' },
@@ -113,36 +134,53 @@ const AssessmentPage = () => {
     { id: 'history_cancer', label: 'Cancer History', icon: '🏥' },
   ]
 
+  if (!patient) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ backgroundColor: '#f5f7f8' }}>
+        <p className="text-slate-500 mb-4">Patient not found</p>
+        <Button onClick={() => navigate('/patients')}>Go Back</Button>
+      </div>
+    )
+  }
+
   if (step === 1) {
     return (
-      <div className="min-h-screen bg-background-light pb-24">
+      <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
         <Header>
           <button
             onClick={() => navigate(`/patients/${patientId}`)}
-            className="p-2 -ml-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500"
           >
             <ArrowLeft size={24} />
           </button>
         </Header>
 
         <main className="max-w-mobile mx-auto px-4 pt-4 space-y-6">
+          {/* Demo Mode Banner */}
+          {isDemo && (
+            <div className="bg-purple-100 border border-purple-200 rounded-xl p-3 flex items-center gap-2">
+              <FlaskConical className="text-purple-600" size={16} />
+              <p className="text-xs text-purple-700">Demo Mode - Plan will be saved locally</p>
+            </div>
+          )}
+
           {/* Progress */}
           <div className="flex items-center gap-2">
-            <div className="flex-1 h-2 bg-primary rounded-full" />
-            <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full" />
+            <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
+            <div className="flex-1 h-2 rounded-full bg-slate-200"></div>
           </div>
 
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Patient Assessment</h2>
-            <p className="text-slate-500 dark:text-slate-400">{patient?.name}</p>
+            <h2 className="text-2xl font-bold" style={{ color: '#0f172a' }}>Patient Assessment</h2>
+            <p className="text-slate-500">{patient.name}</p>
           </div>
 
           <Card>
             <div className="space-y-6">
               {/* Pain Level */}
               <div>
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3 block">
-                  Pain Level (1-10): <span className="text-primary text-xl">{assessment.pain_level}</span>
+                <label className="text-sm font-semibold text-slate-700 mb-3 block">
+                  Pain Level (1-10): <span className="text-xl font-bold" style={{ color: '#0d7ff2' }}>{assessment.pain_level}</span>
                 </label>
                 <input
                   type="range"
@@ -150,7 +188,8 @@ const AssessmentPage = () => {
                   max="10"
                   value={assessment.pain_level}
                   onChange={(e) => setAssessment({ ...assessment, pain_level: parseInt(e.target.value) })}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary"
+                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
+                  style={{ accentColor: '#0d7ff2' }}
                 />
                 <div className="flex justify-between text-xs text-slate-400 mt-1">
                   <span>Mild</span>
@@ -170,7 +209,7 @@ const AssessmentPage = () => {
 
               {/* Mobility Level */}
               <div>
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2 block">
+                <label className="text-sm font-semibold text-slate-700 mb-2 block">
                   Mobility Level
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -179,13 +218,13 @@ const AssessmentPage = () => {
                       key={level}
                       type="button"
                       onClick={() => setAssessment({ ...assessment, mobility: level })}
-                      className={`p-3 rounded-lg border-2 text-sm font-medium capitalize transition-colors ${
+                      className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${
                         assessment.mobility === level
                           ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                          : 'border-slate-200 text-slate-600'
                       }`}
                     >
-                      {level}
+                      {level.charAt(0).toUpperCase() + level.slice(1)}
                     </button>
                   ))}
                 </div>
@@ -193,7 +232,7 @@ const AssessmentPage = () => {
 
               {/* Red Flags */}
               <div>
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3 block">
+                <label className="text-sm font-semibold text-slate-700 mb-3 block">
                   Red Flags (select any that apply)
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -204,8 +243,8 @@ const AssessmentPage = () => {
                       onClick={() => toggleRedFlag(flag.id)}
                       className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${
                         assessment.red_flags.includes(flag.id)
-                          ? 'border-red-500 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                          ? 'border-red-500 bg-red-50 text-red-600'
+                          : 'border-slate-200 text-slate-600'
                       }`}
                     >
                       <span className="text-lg mr-1">{flag.icon}</span>
@@ -240,11 +279,11 @@ const AssessmentPage = () => {
 
   // Step 2: Exercise Selection
   return (
-    <div className="min-h-screen bg-background-light pb-24">
+    <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
       <Header>
         <button
           onClick={() => setStep(1)}
-          className="p-2 -ml-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+          className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500"
         >
           <ArrowLeft size={24} />
         </button>
@@ -253,13 +292,13 @@ const AssessmentPage = () => {
       <main className="max-w-mobile mx-auto px-4 pt-4 space-y-6">
         {/* Progress */}
         <div className="flex items-center gap-2">
-          <div className="flex-1 h-2 bg-primary rounded-full" />
-          <div className="flex-1 h-2 bg-primary rounded-full" />
+          <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
+          <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
         </div>
 
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Select Exercises</h2>
-          <p className="text-slate-500 dark:text-slate-400">
+          <h2 className="text-2xl font-bold" style={{ color: '#0f172a' }}>Select Exercises</h2>
+          <p className="text-slate-500">
             {selectedExercises.length} exercise{selectedExercises.length !== 1 ? 's' : ''} selected
           </p>
         </div>
@@ -272,14 +311,14 @@ const AssessmentPage = () => {
             placeholder="Search exercises..."
             value={searchExercises}
             onChange={(e) => setSearchExercises(e.target.value)}
-            className="w-full h-12 pl-12 pr-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-base focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
+            className="w-full h-12 pl-12 pr-4 bg-white border border-slate-200 rounded-xl text-base"
           />
         </div>
 
         {/* Selected Exercises */}
         {selectedExercises.length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+            <h3 className="text-sm font-semibold text-slate-700 mb-3">
               Selected Exercises
             </h3>
             <div className="space-y-2">
@@ -293,16 +332,14 @@ const AssessmentPage = () => {
                         className="w-16 h-12 rounded object-cover"
                       />
                     )}
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-slate-900 dark:text-white text-sm truncate">
-                        {exercise.title}
-                      </p>
+                    <div className="flex-1">
+                      <p className="font-medium" style={{ color: '#0f172a' }}>{exercise.title}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => updateExerciseReps(exercise.id, 'assigned_sets', Math.max(1, exercise.assigned_sets - 1))}
-                            className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
                           >
                             <Minus size={12} />
                           </button>
@@ -310,7 +347,7 @@ const AssessmentPage = () => {
                           <button
                             type="button"
                             onClick={() => updateExerciseReps(exercise.id, 'assigned_sets', exercise.assigned_sets + 1)}
-                            className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
                           >
                             <Plus size={12} />
                           </button>
@@ -320,7 +357,7 @@ const AssessmentPage = () => {
                           <button
                             type="button"
                             onClick={() => updateExerciseReps(exercise.id, 'assigned_reps', Math.max(1, exercise.assigned_reps - 1))}
-                            className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
                           >
                             <Minus size={12} />
                           </button>
@@ -328,7 +365,7 @@ const AssessmentPage = () => {
                           <button
                             type="button"
                             onClick={() => updateExerciseReps(exercise.id, 'assigned_reps', exercise.assigned_reps + 1)}
-                            className="w-6 h-6 rounded bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
                           >
                             <Plus size={12} />
                           </button>
@@ -352,17 +389,18 @@ const AssessmentPage = () => {
 
         {/* Available Exercises */}
         <div>
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">
             Available Exercises
           </h3>
-          {filteredExercises.length === 0 ? (
+          {exercises.filter(ex => !selectedExercises.find(se => se.id === ex.id)).length === 0 ? (
             <Card>
-              <p className="text-center text-slate-500 py-4">No exercises found</p>
+              <p className="text-center text-slate-500 py-4">No exercises available</p>
             </Card>
           ) : (
             <div className="space-y-2">
-              {filteredExercises
+              {exercises
                 .filter(ex => !selectedExercises.find(se => se.id === ex.id))
+                .filter(ex => ex.title.toLowerCase().includes(searchExercises.toLowerCase()))
                 .map((exercise) => (
                   <Card
                     key={exercise.id}
@@ -384,9 +422,7 @@ const AssessmentPage = () => {
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-900 dark:text-white text-sm truncate">
-                          {exercise.title}
-                        </p>
+                        <p className="font-medium" style={{ color: '#0f172a' }}>{exercise.title}</p>
                         <p className="text-xs text-slate-500">
                           {exercise.default_sets} sets × {exercise.default_reps} reps
                         </p>
