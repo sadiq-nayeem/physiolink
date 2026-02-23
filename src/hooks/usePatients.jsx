@@ -2,8 +2,36 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 
+// Initial demo patients
+const INITIAL_DEMO_PATIENTS = [
+  {
+    id: 'demo-patient-1',
+    therapist_id: 'demo-user-id',
+    name: 'Fatema Begum',
+    phone: '01712345678',
+    condition: 'Lower back pain',
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'demo-patient-2',
+    therapist_id: 'demo-user-id',
+    name: 'Ahmed Rahman',
+    phone: '01812345678',
+    condition: 'Post-knee surgery recovery',
+    created_at: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: 'demo-patient-3',
+    therapist_id: 'demo-user-id',
+    name: 'Rahim Uddin',
+    phone: '01912345678',
+    condition: 'Shoulder impingement',
+    created_at: new Date(Date.now() - 172800000).toISOString(),
+  },
+]
+
 export const usePatients = () => {
-  const { user, isDemo, demoData } = useAuth()
+  const { user, isDemo } = useAuth()
   const [patients, setPatients] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -15,9 +43,15 @@ export const usePatients = () => {
   }, [user, isDemo])
 
   const fetchPatients = async () => {
-    // Demo mode
+    // Demo mode - load from localStorage first, fallback to initial data
     if (isDemo) {
-      setPatients(demoData.patients)
+      const stored = localStorage.getItem('demo-patients')
+      if (stored) {
+        setPatients(JSON.parse(stored))
+      } else {
+        setPatients(INITIAL_DEMO_PATIENTS)
+        localStorage.setItem('demo-patients', JSON.stringify(INITIAL_DEMO_PATIENTS))
+      }
       setLoading(false)
       return
     }
@@ -39,7 +73,7 @@ export const usePatients = () => {
   }
 
   const addPatient = async (patientData) => {
-    // Demo mode - just add to local state
+    // Demo mode - add to localStorage
     if (isDemo) {
       const newPatient = {
         id: `demo-patient-${Date.now()}`,
@@ -47,7 +81,9 @@ export const usePatients = () => {
         ...patientData,
         created_at: new Date().toISOString(),
       }
-      setPatients([newPatient, ...patients])
+      const updated = [newPatient, ...patients]
+      setPatients(updated)
+      localStorage.setItem('demo-patients', JSON.stringify(updated))
       return { data: newPatient, error: null }
     }
 
@@ -74,6 +110,7 @@ export const usePatients = () => {
     if (isDemo) {
       const updated = patients.map(p => p.id === id ? { ...p, ...updates } : p)
       setPatients(updated)
+      localStorage.setItem('demo-patients', JSON.stringify(updated))
       return { data: updated.find(p => p.id === id), error: null }
     }
 
@@ -96,7 +133,9 @@ export const usePatients = () => {
   const deletePatient = async (id) => {
     // Demo mode
     if (isDemo) {
-      setPatients(patients.filter(p => p.id !== id))
+      const updated = patients.filter(p => p.id !== id)
+      setPatients(updated)
+      localStorage.setItem('demo-patients', JSON.stringify(updated))
       return { error: null }
     }
 
