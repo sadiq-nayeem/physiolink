@@ -222,11 +222,11 @@ const AssessmentPage = () => {
       background: isDesktop ? 'transparent' : 'var(--color-bg)',
       borderTop: isDesktop ? 'none' : '1px solid var(--color-border)',
     }}>
-      <Button variant="outline" size="lg" icon={step === 1 ? X : ChevronLeft} onClick={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}>
+      <Button variant="outline" size="lg" style={{ flex: 1 }} icon={step === 1 ? X : ChevronLeft} onClick={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}>
         {step === 1 ? (lang === 'bn' ? 'বাতিল' : 'Cancel') : (lang === 'bn' ? 'পিছনে' : 'Back')}
       </Button>
       <Button
-        full size="lg"
+        size="lg" style={{ flex: 1 }}
         icon={step === STEP_LABELS.length ? Check : ChevronRight}
         disabled={!canAdvance()}
         onClick={() => step === STEP_LABELS.length ? handleSubmit() : setStep(step + 1)}

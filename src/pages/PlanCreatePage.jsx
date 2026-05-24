@@ -242,10 +242,10 @@ const PlanCreatePage = () => {
       background: isDesktop ? 'transparent' : 'var(--color-bg)',
       borderTop: isDesktop ? 'none' : '1px solid var(--color-border)',
     }}>
-      <Button variant="outline" size="lg" icon={step === 1 ? X : ChevronLeft} onClick={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}>
+      <Button variant="outline" size="lg" style={{ flex: 1 }} icon={step === 1 ? X : ChevronLeft} onClick={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}>
         {step === 1 ? (lang === 'bn' ? 'বাতিল' : 'Cancel') : (lang === 'bn' ? 'পিছনে' : 'Back')}
       </Button>
-      <Button full size="lg" icon={step === 3 ? Check : ChevronRight} onClick={() => step === 3 ? handleCreate() : setStep(step + 1)}>
+      <Button size="lg" style={{ flex: 1 }} icon={step === 3 ? Check : ChevronRight} onClick={() => step === 3 ? handleCreate() : setStep(step + 1)}>
         {step === 3 ? (lang === 'bn' ? 'প্ল্যান তৈরি' : 'Create plan') : (lang === 'bn' ? 'পরবর্তী' : 'Next')}
       </Button>
     </div>
