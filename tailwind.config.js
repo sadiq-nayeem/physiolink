@@ -24,6 +24,8 @@ export default {
       },
       maxWidth: {
         'mobile': '640px',
+        'content': '1024px',
+        'shell':   '1280px',
       },
     },
   },

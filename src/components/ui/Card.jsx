@@ -1,24 +1,37 @@
-const Card = ({
-  children,
-  className = '',
-  padding = 'md',
-  onClick,
-  ...props
-}) => {
-  const paddings = {
-    none: '',
-    sm: 'p-4',
-    md: 'p-6',
-    lg: 'p-8',
-  }
+import { useState } from 'react'
 
-  const baseStyles = 'bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm'
+const PADDINGS = { none: 0, sm: 12, md: 16, lg: 20 }
+
+const Card = ({ children, className = '', padding = 'md', onClick, style: extraStyle, ...props }) => {
+  const [pressed, setPressed] = useState(false)
+  const pad = PADDINGS[padding] ?? 16
+
+  const baseStyle = {
+    background: 'var(--color-surface)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 16,
+    padding: pad,
+    cursor: onClick ? 'pointer' : 'default',
+    transform: onClick && pressed ? 'scale(0.985)' : 'scale(1)',
+    transition: 'transform 0.12s ease, box-shadow 0.12s ease',
+    textAlign: 'left',
+    display: 'block',
+    width: '100%',
+    outline: 'none',
+    ...extraStyle,
+  }
 
   if (onClick) {
     return (
       <button
-        className={`${baseStyles} ${paddings[padding]} ${className} hover:border-primary/50 hover:shadow-md transition-all text-left`}
         onClick={onClick}
+        onMouseDown={() => setPressed(true)}
+        onMouseUp={() => setPressed(false)}
+        onMouseLeave={() => setPressed(false)}
+        onTouchStart={() => setPressed(true)}
+        onTouchEnd={() => setPressed(false)}
+        style={baseStyle}
+        className={className}
         {...props}
       >
         {children}
@@ -27,7 +40,7 @@ const Card = ({
   }
 
   return (
-    <div className={`${baseStyles} ${paddings[padding]} ${className}`} {...props}>
+    <div style={baseStyle} className={className} {...props}>
       {children}
     </div>
   )

@@ -1,4 +1,21 @@
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
+
+const SIZES = {
+  sm: { height: 36, px: 14, fontSize: 13, gap: 6, iconSize: 14 },
+  md: { height: 48, px: 18, fontSize: 15, gap: 8, iconSize: 16 },
+  lg: { height: 56, px: 22, fontSize: 16, gap: 10, iconSize: 18 },
+  icon: { height: 48, width: 48, px: 0, fontSize: 15, gap: 0, iconSize: 20 },
+}
+
+const VARIANTS = {
+  primary:   () => ({ background: 'var(--color-primary)',   color: '#fff',                border: 'var(--color-primary)' }),
+  secondary: () => ({ background: 'var(--color-primary-soft)', color: 'var(--color-primary)', border: 'transparent' }),
+  ghost:     () => ({ background: 'transparent',            color: 'var(--color-text)',    border: 'transparent' }),
+  outline:   () => ({ background: 'transparent',            color: 'var(--color-text)',    border: 'var(--color-border-strong)' }),
+  danger:    () => ({ background: 'var(--color-danger)',    color: '#fff',                border: 'var(--color-danger)' }),
+  whatsapp:  () => ({ background: 'var(--color-whatsapp)', color: '#052E16',             border: 'var(--color-whatsapp)' }),
+}
 
 const Button = ({
   children,
@@ -7,38 +24,56 @@ const Button = ({
   isLoading = false,
   disabled,
   className = '',
+  icon: Icon,
+  full,
+  style: extraStyle,
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100'
+  const [pressed, setPressed] = useState(false)
+  const s = SIZES[size] || SIZES.md
+  const v = (VARIANTS[variant] || VARIANTS.primary)()
 
-  const variants = {
-    primary: 'bg-primary text-white hover:bg-blue-600 shadow-md shadow-primary/20',
-    secondary: 'bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600',
-    ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-    danger: 'bg-red-500 text-white hover:bg-red-600 shadow-md shadow-red-500/20',
-  }
-
-  const sizes = {
-    sm: 'h-10 px-4 text-sm',
-    md: 'h-12 px-6 text-base',
-    lg: 'h-14 px-8 text-lg',
-    icon: 'h-12 w-12 p-0',
+  const baseStyle = {
+    height: s.height,
+    width: size === 'icon' ? s.height : full ? '100%' : 'auto',
+    padding: size === 'icon' ? 0 : `0 ${s.px}px`,
+    fontSize: s.fontSize,
+    fontWeight: 600,
+    letterSpacing: '-0.01em',
+    borderRadius: 12,
+    background: v.background,
+    color: v.color,
+    border: `1px solid ${v.border}`,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s.gap,
+    cursor: disabled || isLoading ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.5 : 1,
+    transform: pressed ? 'scale(0.97)' : 'scale(1)',
+    transition: 'transform 0.1s ease',
+    outline: 'none',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+    ...extraStyle,
   }
 
   return (
     <button
-      className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || isLoading}
+      onMouseDown={() => setPressed(true)}
+      onMouseUp={() => setPressed(false)}
+      onMouseLeave={() => setPressed(false)}
+      onTouchStart={() => setPressed(true)}
+      onTouchEnd={() => setPressed(false)}
+      style={baseStyle}
+      className={className}
       {...props}
     >
-      {isLoading ? (
-        <>
-          <Loader2 className="animate-spin mr-2" size={20} />
-          {children}
-        </>
-      ) : (
-        children
-      )}
+      {isLoading
+        ? <><Loader2 size={s.iconSize} style={{ animation: 'spin 0.8s linear infinite' }} />{children}</>
+        : <>{Icon && <Icon size={s.iconSize} />}{children}</>
+      }
     </button>
   )
 }
