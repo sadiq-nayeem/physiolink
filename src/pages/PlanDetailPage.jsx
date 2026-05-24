@@ -1,282 +1,178 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Share2, Copy, Check, Phone, Calendar } from 'lucide-react'
+import { Copy, Check, Play } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
-import Header from '../components/layout/Header'
-import BottomNav from '../components/layout/BottomNav'
+import { useTheme, toBn } from '../hooks/useTheme'
+import { useIsDesktop, useIsWide } from '../hooks/useMediaQuery'
+import AppShell from '../components/layout/AppShell'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
-import Modal from '../components/ui/Modal'
+
+const WhatsAppIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3.5 20.5l1.3-4.6a8.5 8.5 0 111 .7z" />
+    <path d="M9 10c.3 1 1 2.3 2 3.3 1 1 2.2 1.5 3.2 1.8l.9-.9c.3-.3.7-.3 1 0l1.2.7c.3.2.4.6.2.9l-.7.9c-.6.8-1.7.9-2.8.6-1.5-.4-3.1-1.4-4.3-2.7C8.3 13.3 7.4 11.7 7 10.2c-.3-1 0-2 .7-2.6l.8-.7c.3-.2.7-.1.9.2l.7 1.2c.2.3.2.7-.1 1L9 9.5c-.1.2-.1.4 0 .5z" fill="currentColor" />
+  </svg>
+)
 
 const PlanDetailPage = () => {
   const { shareToken } = useParams()
   const navigate = useNavigate()
   const { isDemo } = useAuth()
   const { patients } = usePatients()
-
+  const { lang } = useTheme()
+  const isDesktop = useIsDesktop()
+  const isWide = useIsWide()
   const [plan, setPlan] = useState(null)
   const [patient, setPatient] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [showShareModal, setShowShareModal] = useState(false)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    fetchPlan()
-  }, [shareToken])
-
-  const fetchPlan = async () => {
     if (isDemo) {
-      // Demo mode - load from localStorage
-      const demoPlan = localStorage.getItem(`demo-plan-${shareToken}`)
-      if (demoPlan) {
-        const parsedPlan = JSON.parse(demoPlan)
-        setPlan(parsedPlan)
-        // Find patient from patients list
-        const foundPatient = patients.find(p => p.id === parsedPlan.patient_id)
-        setPatient(foundPatient || null)
+      const raw = localStorage.getItem(`demo-plan-${shareToken}`)
+      if (raw) {
+        const p = JSON.parse(raw)
+        setPlan(p)
+        setPatient(patients.find(pt => pt.id === p.patient_id) || null)
       }
       setLoading(false)
     } else {
-      // Real mode - fetch from Supabase
-      try {
-        const { data, error } = await supabase
-          .from('treatment_plans')
-          .select('*')
-          .eq('share_token', shareToken)
-          .single()
-
+      supabase?.from('treatment_plans').select('*').eq('share_token', shareToken).single().then(({ data }) => {
         if (data) {
           setPlan(data)
-          // Fetch patient
-          const { data: patientData } = await supabase
-            .from('patients')
-            .select('*')
-            .eq('id', data.patient_id)
-            .single()
-
-          setPatient(patientData)
+          supabase.from('patients').select('*').eq('id', data.patient_id).single().then(({ data: pd }) => setPatient(pd))
         }
-      } catch (err) {
-        console.error('Error fetching plan:', err)
-      }
-      setLoading(false)
+        setLoading(false)
+      })
     }
-  }
+  }, [shareToken, isDemo, patients])
 
-  const shareToWhatsApp = () => {
-    const planUrl = `${window.location.origin}/view/${shareToken}`
-    const message = `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${planUrl}`
-    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`
-    window.open(whatsappUrl, '_blank')
-  }
+  const shareUrl = `${window.location.origin}/view/${shareToken}`
+  const waMsg = lang === 'bn'
+    ? `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${shareUrl}`
+    : `Hi, your physiotherapy exercise plan is ready: ${shareUrl}`
 
-  const copyLink = () => {
-    const planUrl = `${window.location.origin}/view/${shareToken}`
-    navigator.clipboard.writeText(planUrl)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+  const shareOnWhatsApp = () => window.open(`https://wa.me/?text=${encodeURIComponent(waMsg)}`, '_blank')
+  const copyLink = () => { navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 1500) }
 
-  const formatPainLevel = (level) => {
-    if (level <= 3) return { text: 'Mild', color: '#22c55e' }
-    if (level <= 6) return { text: 'Moderate', color: '#f59e0b' }
-    return { text: 'Severe', color: '#ef4444' }
-  }
+  if (loading) return (
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid var(--color-primary-soft)', borderTopColor: 'var(--color-primary)', animation: 'spin 0.8s linear infinite' }} />
+    </div>
+  )
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#f5f7f8' }}>
-        <p className="text-slate-500">Loading...</p>
+  if (!plan) return (
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <p style={{ color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'প্ল্যান পাওয়া যায়নি' : 'Plan not found'}</p>
+    </div>
+  )
+
+  const exercises = plan.exercises || []
+
+  const headerCard = (
+    <div style={{ marginBottom: 20 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 4 }}>
+        {lang === 'bn' ? 'প্ল্যান' : 'Plan'} · {new Date(plan.created_at).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
       </div>
-    )
-  }
-
-  if (!plan) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ backgroundColor: '#f5f7f8' }}>
-        <p className="text-slate-500 mb-4">Plan not found</p>
-        <Button onClick={() => navigate('/')}>Go Home</Button>
+      <div style={{ fontSize: 24, fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
+        {patient?.name || (lang === 'bn' ? 'অজানা রোগী' : 'Unknown patient')}
       </div>
-    )
-  }
+      <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 4 }}>
+        {patient?.condition && `${patient.condition} · `}
+        {lang === 'bn' ? `${toBn(exercises.length)}টি ব্যায়াম` : `${exercises.length} exercises`}
+      </div>
+    </div>
+  )
 
-  const painInfo = formatPainLevel(plan.assessment_data?.pain_level || 5)
+  const shareCard = (
+    <Card padding="none" style={{ overflow: 'hidden' }}>
+      <div style={{ padding: 16, background: `color-mix(in oklab, var(--color-whatsapp) 10%, var(--color-surface))`, borderBottom: '1px solid var(--color-border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+          <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--color-whatsapp)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
+            <WhatsAppIcon />
+          </div>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>{lang === 'bn' ? 'হোয়াটসঅ্যাপ বার্তা' : 'WhatsApp preview'}</div>
+            {patient && <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{patient.name} · {patient.phone}</div>}
+          </div>
+        </div>
+        <div style={{ background: 'var(--color-surface)', borderRadius: 10, padding: 12, fontSize: 13, color: 'var(--color-text)', lineHeight: 1.5, border: '1px solid var(--color-border)' }}>
+          {lang === 'bn' ? 'আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে:' : 'Hi, your physiotherapy exercise plan is ready:'}
+          <div style={{ marginTop: 6, color: 'var(--color-primary)', fontWeight: 500, wordBreak: 'break-all' }}>{shareUrl}</div>
+        </div>
+      </div>
+      <div style={{ padding: 12, display: 'flex', gap: 8 }}>
+        <Button full size="md" onClick={shareOnWhatsApp} style={{ background: 'var(--color-whatsapp)', color: '#052E16', border: 'none' }}>
+          <WhatsAppIcon />{lang === 'bn' ? 'হোয়াটসঅ্যাপে শেয়ার' : 'Share'}
+        </Button>
+        <Button variant="outline" size="md" icon={copied ? Check : Copy} onClick={copyLink}>
+          {copied ? (lang === 'bn' ? 'হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}
+        </Button>
+      </div>
+    </Card>
+  )
 
-  return (
-    <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
-      <Header>
-        <button
-          onClick={() => navigate(`/patients/${plan.patient_id}`)}
-          className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500"
-        >
-          <ArrowLeft size={24} />
-        </button>
-      </Header>
-
-      <main className="max-w-mobile mx-auto px-4 pt-4 space-y-6">
-        {/* Patient Info */}
-        {patient && (
-          <Card>
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-xl" style={{ backgroundColor: '#0d7ff2' }}>
-                {patient.name.charAt(0).toUpperCase()}
+  const exercisesList = (
+    <>
+      <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)', marginBottom: 12, letterSpacing: '-0.015em' }}>
+        {lang === 'bn' ? 'ব্যায়ামসমূহ' : 'Exercises'}
+      </div>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: isDesktop && !isWide ? '1fr 1fr' : '1fr',
+        gap: 8,
+      }}>
+        {exercises.map((e, i) => (
+          <Card key={e.id || i} padding="sm">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ width: 30, height: 30, borderRadius: 999, flexShrink: 0, background: 'var(--color-primary-soft)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                {lang === 'bn' ? toBn(i + 1) : i + 1}
               </div>
-              <div>
-                <h2 className="text-xl font-bold" style={{ color: '#0f172a' }}>{patient.name}</h2>
-                <div className="flex items-center gap-1 text-slate-500">
-                  <Phone size={14} />
-                  <span>{patient.phone}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.01em' }}>{e.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                  {lang === 'bn'
+                    ? `${e.assigned_sets || e.default_sets} সেট × ${e.assigned_reps || e.default_reps} বার`
+                    : `${e.assigned_sets || e.default_sets}×${e.assigned_reps || e.default_reps}`}
+                  {e.description && ` · ${e.description}`}
                 </div>
+              </div>
+              <div style={{ width: 32, height: 32, borderRadius: 8, background: 'var(--color-surface-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-muted)' }}>
+                <Play size={12} />
               </div>
             </div>
           </Card>
-        )}
+        ))}
+      </div>
+    </>
+  )
 
-        {/* Assessment Summary */}
-        <Card>
-          <h3 className="font-semibold mb-4" style={{ color: '#0f172a' }}>Assessment Summary</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="p-3 bg-slate-50 rounded-lg">
-              <p className="text-xs text-slate-500">Pain Level</p>
-              <p className="text-lg font-bold" style={{ color: painInfo.color }}>
-                {plan.assessment_data?.pain_level || 5}/10 {painInfo.text}
-              </p>
-            </div>
-            <div className="p-3 bg-slate-50 rounded-lg">
-              <p className="text-xs text-slate-500">Mobility</p>
-              <p className="text-lg font-bold" style={{ color: '#0f172a' }}>
-                {(plan.assessment_data?.mobility || 'N/A').charAt(0).toUpperCase() + (plan.assessment_data?.mobility || 'N/A').slice(1)}
-              </p>
-            </div>
-          </div>
+  return (
+    <AppShell
+      title={isDesktop ? (lang === 'bn' ? 'চিকিৎসা পরিকল্পনা' : 'Treatment plan') : undefined}
+      subtitle={isDesktop ? (patient?.name || '') : undefined}
+      onBack={() => navigate(patient ? `/patients/${patient.id}` : '/patients')}
+      mobileHeader={!isDesktop}
+    >
+      {!isDesktop && headerCard}
 
-          {plan.assessment_data?.primary_goal && (
-            <div className="mt-4 p-3 rounded-lg" style={{ backgroundColor: '#0d7ff2', color: 'white' }}>
-              <p className="text-xs opacity-80 mb-1">Primary Goal</p>
-              <p className="text-sm font-medium">{plan.assessment_data.primary_goal}</p>
-            </div>
-          )}
-
-          {plan.assessment_data?.red_flags?.length > 0 && (
-            <div className="mt-4">
-              <p className="text-xs text-slate-500 mb-2">Red Flags</p>
-              <div className="flex flex-wrap gap-2">
-                {plan.assessment_data.red_flags.map(flag => (
-                  <span key={flag} className="px-2 py-1 bg-red-50 text-red-600 text-xs rounded-full">
-                    {flag.replace('_', ' ')}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {plan.assessment_data?.clinical_notes && (
-            <div className="mt-4">
-              <p className="text-xs text-slate-500 mb-1">Clinical Notes</p>
-              <p className="text-sm text-slate-700">{plan.assessment_data.clinical_notes}</p>
-            </div>
-          )}
-
-          <div className="mt-4 pt-4 border-t border-slate-200 flex items-center gap-2 text-xs text-slate-500">
-            <Calendar size={14} />
-            Created {new Date(plan.created_at).toLocaleDateString('en-BD', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric'
-            })}
-          </div>
-        </Card>
-
-        {/* Exercises */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: isWide ? '1fr 1.4fr' : '1fr',
+        gap: isDesktop ? 20 : 16,
+      }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: isDesktop ? 16 : 12 }}>
+          {isDesktop && headerCard}
+          {shareCard}
+        </div>
         <div>
-          <h3 className="font-semibold mb-3" style={{ color: '#0f172a' }}>
-            Exercises ({plan.exercises?.length || 0})
-          </h3>
-          <div className="space-y-3">
-            {plan.exercises?.map((exercise, index) => (
-              <Card key={index} padding="sm">
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: '#0d7ff2' }}>
-                    {index + 1}
-                  </span>
-                  <div className="flex-1">
-                    <p className="font-medium" style={{ color: '#0f172a' }}>{exercise.title}</p>
-                    <div className="flex gap-3 mt-1">
-                      <span className="text-xs text-slate-500">
-                        {exercise.sets} sets × {exercise.reps} reps
-                      </span>
-                    </div>
-                  </div>
-                  {exercise.youtube_url && (
-                    <span className="text-xs flex items-center gap-1" style={{ color: '#0d7ff2' }}>
-                      Video
-                    </span>
-                  )}
-                </div>
-              </Card>
-            ))}
-          </div>
+          {exercisesList}
         </div>
-
-        {/* Share Button */}
-        <Button
-          className="w-full"
-          onClick={() => setShowShareModal(true)}
-        >
-          <Share2 size={20} className="mr-2" />
-          Share with Patient
-        </Button>
-      </main>
-
-      {/* Share Modal */}
-      <Modal
-        isOpen={showShareModal}
-        onClose={() => setShowShareModal(false)}
-        title="Share Treatment Plan"
-      >
-        <div className="flex flex-col gap-4">
-          <p className="text-slate-600 text-sm">
-            Share this plan with your patient via WhatsApp. They can view their exercises and track progress without logging in.
-          </p>
-
-          <Button
-            onClick={shareToWhatsApp}
-            className="w-full"
-            style={{ backgroundColor: '#25D366', color: 'white' }}
-          >
-            <Share2 size={20} className="mr-2" />
-            Share via WhatsApp
-          </Button>
-
-          <div className="relative">
-            <input
-              type="text"
-              readOnly
-              value={`${window.location.origin}/view/${shareToken}`}
-              className="w-full h-12 px-4 pr-24 bg-slate-100 rounded-lg text-sm text-slate-600"
-            />
-            <button
-              onClick={copyLink}
-              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 h-8 bg-white text-slate-600 rounded-lg text-sm font-medium border border-slate-200 hover:bg-slate-50 flex items-center gap-1"
-            >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
-          </div>
-
-          {isDemo && (
-            <div className="p-3 bg-purple-50 rounded-lg">
-              <p className="text-xs text-purple-700">
-                Demo Mode: The public link will only work in this browser. Data is stored locally.
-              </p>
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      <BottomNav />
-    </div>
+      </div>
+    </AppShell>
   )
 }
 

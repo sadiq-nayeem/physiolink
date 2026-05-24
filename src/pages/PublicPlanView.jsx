@@ -1,315 +1,255 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Youtube, Play, Calendar } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+
+const toBn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[+d])
 
 const PublicPlanView = () => {
   const { shareToken } = useParams()
   const [plan, setPlan] = useState(null)
   const [patient, setPatient] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [completedExercises, setCompletedExercises] = useState([])
-  const [justCompleted, setJustCompleted] = useState(null)
+  const [completed, setCompleted] = useState([])
+  const [justDone, setJustDone] = useState(null)
+  const [expanded, setExpanded] = useState({})
 
   useEffect(() => {
-    fetchPlan()
-    fetchComplianceLogs()
-  }, [shareToken])
+    const stored = localStorage.getItem(`public-done-${shareToken}`)
+    if (stored) setCompleted(JSON.parse(stored))
 
-  const fetchPlan = async () => {
-    const { data, error } = await supabase
-      .from('treatment_plans')
-      .select('*')
-      .eq('share_token', shareToken)
-      .single()
-
-    if (data) {
-      setPlan(data)
-      fetchPatient(data.patient_id)
-    }
-    setLoading(false)
-  }
-
-  const fetchPatient = async (patientId) => {
-    const { data } = await supabase
-      .from('patients')
-      .select('name, created_at')
-      .eq('id', patientId)
-      .single()
-
-    setPatient(data)
-  }
-
-  const fetchComplianceLogs = async () => {
-    // First get the plan ID
-    const { data: planData } = await supabase
-      .from('treatment_plans')
-      .select('id')
-      .eq('share_token', shareToken)
-      .single()
-
-    if (planData) {
-      const { data: logs } = await supabase
-        .from('compliance_logs')
-        .select('exercise_title')
-        .eq('plan_id', planData.id)
-
-      if (logs) {
-        setCompletedExercises(logs.map(log => log.exercise_title))
-      }
-    }
-  }
-
-  const markAsDone = async (exerciseTitle) => {
-    // Get plan ID first
-    const { data: planData } = await supabase
-      .from('treatment_plans')
-      .select('id')
-      .eq('share_token', shareToken)
-      .single()
-
-    if (!planData) return
-
-    // Check if already completed today
-    const { data: existingLog } = await supabase
-      .from('compliance_logs')
-      .select('*')
-      .eq('plan_id', planData.id)
-      .eq('exercise_title', exerciseTitle)
-      .gte('completed_at', new Date().toDateString())
-      .single()
-
-    if (existingLog) {
-      alert('You have already completed this exercise today!')
+    // Try demo first
+    const raw = localStorage.getItem(`demo-plan-${shareToken}`)
+    if (raw) {
+      const p = JSON.parse(raw)
+      setPlan(p)
+      const demoPatients = JSON.parse(localStorage.getItem('demo-patients') || '[]')
+      const pt = demoPatients.find(x => x.id === p.patient_id)
+      if (pt) setPatient(pt)
+      setLoading(false)
       return
     }
 
-    // Log completion
-    const { error } = await supabase
-      .from('compliance_logs')
-      .insert({
-        plan_id: planData.id,
-        exercise_title: exerciseTitle,
-      })
+    if (!supabase) { setLoading(false); return }
 
-    if (!error) {
-      setCompletedExercises([...completedExercises, exerciseTitle])
-      setJustCompleted(exerciseTitle)
-      setTimeout(() => setJustCompleted(null), 2000)
+    supabase.from('treatment_plans').select('*').eq('share_token', shareToken).single().then(({ data }) => {
+      if (data) {
+        setPlan(data)
+        supabase.from('patients').select('name, condition').eq('id', data.patient_id).single().then(({ data: pd }) => setPatient(pd))
+        // Load compliance logs
+        supabase.from('compliance_logs').select('exercise_title').eq('plan_id', data.id).then(({ data: logs }) => {
+          if (logs) setCompleted(logs.map(l => l.exercise_title))
+        })
+      }
+      setLoading(false)
+    })
+  }, [shareToken])
+
+  const markDone = async title => {
+    if (completed.includes(title)) return
+
+    const next = [...completed, title]
+    setCompleted(next)
+    localStorage.setItem(`public-done-${shareToken}`, JSON.stringify(next))
+    setJustDone(title)
+    setTimeout(() => setJustDone(null), 2200)
+
+    if (!supabase) return
+    const { data: planData } = await supabase.from('treatment_plans').select('id').eq('share_token', shareToken).single()
+    if (planData) {
+      await supabase.from('compliance_logs').insert({ plan_id: planData.id, exercise_title: title })
     }
   }
 
-  const getYoutubeId = (url) => {
+  const getYoutubeId = url => {
     if (!url) return null
-    const regex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/
-    const match = url.match(regex)
-    return match ? match[1] : null
+    const m = url.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/)
+    return m ? m[1] : null
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background-light flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-500">Loading your treatment plan...</p>
+  const toggleExpand = idx => setExpanded(prev => ({ ...prev, [idx]: !prev[idx] }))
+
+  if (loading) return (
+    <div style={{ minHeight: '100vh', background: '#F0F7F4', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 16 }}>
+      <div style={{ width: 48, height: 48, borderRadius: '50%', border: '4px solid #C6E3D7', borderTopColor: '#0B6E4F', animation: 'spin 0.9s linear infinite' }} />
+      <div style={{ fontSize: 18, color: '#4A7065' }}>লোড হচ্ছে…</div>
+    </div>
+  )
+
+  if (!plan) return (
+    <div style={{ minHeight: '100vh', background: '#F0F7F4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div style={{ textAlign: 'center', maxWidth: 340 }}>
+        <div style={{ fontSize: 56, marginBottom: 16 }}>😕</div>
+        <div style={{ fontSize: 22, fontWeight: 700, color: '#0F1A14', marginBottom: 10 }}>প্ল্যান পাওয়া যায়নি</div>
+        <div style={{ fontSize: 17, color: '#4A7065', lineHeight: 1.6 }}>
+          এই লিংকটি সঠিক নয় বা মেয়াদ শেষ হয়েছে। আপনার ফিজিওথেরাপিস্টের সাথে যোগাযোগ করুন।
         </div>
       </div>
-    )
-  }
+    </div>
+  )
 
-  if (!plan) {
-    return (
-      <div className="min-h-screen bg-background-light flex items-center justify-center px-4">
-        <div className="text-center max-w-md">
-          <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-red-100 flex items-center justify-center">
-            <span className="text-4xl">😕</span>
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 mb-2">Plan Not Found</h1>
-          <p className="text-slate-500">
-            This treatment plan link may be expired or incorrect. Please contact your physiotherapist.
-          </p>
-        </div>
-      </div>
-    )
-  }
-
-  const completedCount = completedExercises.length
-  const totalCount = plan.exercises?.length || 0
-  const progressPercent = totalCount > 0 ? (completedCount / totalCount) * 100 : 0
+  const exercises = plan.exercises || []
+  const doneCount = completed.filter(t => exercises.some(e => e.title === t)).length
+  const total = exercises.length
+  const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0
+  const allDone = doneCount === total && total > 0
 
   return (
-    <div className="min-h-screen bg-background-light pb-8">
+    <div style={{ minHeight: '100vh', background: '#F0F7F4', fontFamily: "'Noto Sans Bengali', 'Lexend', sans-serif" }}>
       {/* Header */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-mobile mx-auto px-4 py-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-              <span className="text-xl">🏥</span>
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">PhysioLink BD</h1>
-              <p className="text-xs text-slate-500">Your Treatment Plan</p>
-            </div>
+      <div style={{ background: '#0B6E4F', padding: '20px 20px 28px', position: 'relative', overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: -30, right: -30, width: 140, height: 140, borderRadius: '50%', background: 'rgba(255,255,255,.08)' }} />
+        <div style={{ position: 'absolute', bottom: -20, left: 20, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,.06)' }} />
+        <div style={{ position: 'relative' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,.7)', letterSpacing: '.04em', marginBottom: 6 }}>PHYSIOLINK BD</div>
+          <div style={{ fontSize: 26, fontWeight: 700, color: '#fff', lineHeight: 1.25, marginBottom: 6 }}>
+            {patient?.name ? `${patient.name.split(' ')[0]}, আপনার ব্যায়াম পরিকল্পনা` : 'আপনার ব্যায়াম পরিকল্পনা'}
+          </div>
+          {patient?.condition && (
+            <div style={{ fontSize: 15, color: 'rgba(255,255,255,.75)', marginBottom: 14 }}>{patient.condition}</div>
+          )}
+
+          {/* Progress ring / bar */}
+          <div style={{ background: 'rgba(255,255,255,.2)', borderRadius: 999, height: 10, marginBottom: 8 }}>
+            <div style={{ height: 10, borderRadius: 999, background: '#fff', width: `${pct}%`, transition: 'width 0.5s ease' }} />
+          </div>
+          <div style={{ fontSize: 15, color: 'rgba(255,255,255,.9)', fontWeight: 500 }}>
+            {toBn(doneCount)} টির মধ্যে {toBn(total)} টি সম্পন্ন
           </div>
         </div>
       </div>
 
-      <main className="max-w-mobile mx-auto px-4 py-6 space-y-6">
-        {/* Welcome Card */}
-        <div className="bg-gradient-to-br from-primary to-blue-600 rounded-2xl p-6 text-white shadow-lg">
-          <h2 className="text-2xl font-bold mb-1">
-            Hello, {patient?.name?.split(' ')[0] || 'Patient'}!
-          </h2>
-          <p className="text-white/80 text-sm mb-4">
-            Here are your exercises for today
-          </p>
-
-          {/* Progress Bar */}
-          <div className="bg-white/20 rounded-full h-3 mb-2">
-            <div
-              className="bg-white rounded-full h-3 transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
+      {/* All done banner */}
+      {allDone && (
+        <div style={{ background: '#16A34A', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(255,255,255,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Check size={20} color="#fff" strokeWidth={3} />
           </div>
-          <p className="text-sm text-white/90">
-            {completedCount} of {totalCount} exercises completed today
-          </p>
+          <div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: '#fff' }}>অসাধারণ! সব ব্যায়াম সম্পন্ন! 🎉</div>
+            <div style={{ fontSize: 14, color: 'rgba(255,255,255,.8)' }}>আজকের সব ব্যায়াম করে ফেলেছেন</div>
+          </div>
         </div>
+      )}
 
-        {/* Assessment Info */}
-        {plan.assessment_data?.primary_goal && (
-          <div className="bg-amber-50 dark:bg-amber-900/20 rounded-xl p-4 border border-amber-200 dark:border-amber-800">
-            <p className="text-xs text-amber-600 dark:text-amber-400 font-semibold mb-1">YOUR GOAL</p>
-            <p className="text-base font-medium text-amber-900 dark:text-amber-100">
-              {plan.assessment_data.primary_goal}
-            </p>
-          </div>
-        )}
+      {/* Goal banner */}
+      {plan.assessment_data?.primary_goal && (
+        <div style={{ margin: '20px 20px 0', background: '#fff', borderRadius: 16, padding: '16px 18px', borderLeft: '4px solid #0B6E4F' }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#0B6E4F', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 4 }}>আপনার লক্ষ্য</div>
+          <div style={{ fontSize: 17, color: '#0F1A14', lineHeight: 1.5 }}>{plan.assessment_data.primary_goal}</div>
+        </div>
+      )}
 
-        {/* Exercises */}
-        <div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
-            Today's Exercises
-          </h3>
+      {/* Exercise list */}
+      <div style={{ padding: '20px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {exercises.map((ex, i) => {
+          const ytId = getYoutubeId(ex.youtube_url)
+          const isDone = completed.includes(ex.title)
+          const isJust = justDone === ex.title
+          const isOpen = !!expanded[i]
 
-          <div className="space-y-4">
-            {plan.exercises?.map((exercise, index) => {
-              const youtubeId = getYoutubeId(exercise.youtube_url)
-              const isCompleted = completedExercises.includes(exercise.title)
-              const isJustCompleted = justCompleted === exercise.title
-
-              return (
-                <div
-                  key={index}
-                  className={`bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-sm border-2 transition-all ${
-                    isCompleted ? 'border-green-500' : 'border-slate-200 dark:border-slate-800'
-                  }`}
-                >
-                  {/* Exercise Header */}
-                  <div className="p-4">
-                    <div className="flex items-start gap-4">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold shrink-0 ${
-                        isCompleted ? 'bg-green-100 text-green-600' : 'bg-primary/10 text-primary'
-                      }`}>
-                        {isCompleted ? <Check size={20} /> : index + 1}
-                      </div>
-                      <div className="flex-1">
-                        <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                          {exercise.title}
-                        </h4>
-                        <div className="flex gap-4 mt-2">
-                          <span className="text-sm text-slate-600 dark:text-slate-400">
-                            <span className="font-bold text-primary">{exercise.sets}</span> sets
-                          </span>
-                          <span className="text-sm text-slate-600 dark:text-slate-400">
-                            <span className="font-bold text-primary">{exercise.reps}</span> reps
-                          </span>
-                        </div>
-                      </div>
+          return (
+            <div key={i} style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', boxShadow: isDone ? '0 0 0 2px #16A34A' : '0 2px 12px rgba(15,26,20,.06)', transition: 'box-shadow 0.3s' }}>
+              {/* Exercise header */}
+              <div style={{ padding: '18px 18px 14px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+                {/* Number / check */}
+                <div style={{ width: 44, height: 44, borderRadius: 14, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: isDone ? '#DCFCE7' : '#EBF5F0', color: isDone ? '#16A34A' : '#0B6E4F', fontSize: isDone ? 0 : 18, fontWeight: 700 }}>
+                  {isDone ? <Check size={22} strokeWidth={3} /> : toBn(i + 1)}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 19, fontWeight: 700, color: isDone ? '#6B7280' : '#0F1A14', lineHeight: 1.3, textDecoration: isDone ? 'line-through' : 'none' }}>{ex.title}</div>
+                  {/* Sets × Reps — big */}
+                  <div style={{ marginTop: 8, display: 'flex', gap: 10 }}>
+                    <div style={{ background: '#EBF5F0', borderRadius: 10, padding: '6px 14px', fontSize: 16, fontWeight: 700, color: '#0B6E4F' }}>
+                      {toBn(ex.assigned_sets || ex.default_sets)} সেট
                     </div>
-                  </div>
-
-                  {/* YouTube Video */}
-                  {youtubeId && (
-                    <div className="px-4 pb-4">
-                      <div className="rounded-xl overflow-hidden bg-black aspect-video">
-                        <iframe
-                          width="100%"
-                          height="100%"
-                          src={`https://www.youtube.com/embed/${youtubeId}`}
-                          title={exercise.title}
-                          frameBorder="0"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                          className="w-full h-full"
-                        />
-                      </div>
+                    <div style={{ background: '#EBF5F0', borderRadius: 10, padding: '6px 14px', fontSize: 16, fontWeight: 700, color: '#0B6E4F' }}>
+                      {toBn(ex.assigned_reps || ex.default_reps)} বার
                     </div>
-                  )}
-
-                  {/* Exercise Description */}
-                  {exercise.description && (
-                    <div className="px-4 pb-4">
-                      <p className="text-sm text-slate-600 dark:text-slate-400">
-                        {exercise.description}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Mark as Done Button */}
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700">
-                    <button
-                      onClick={() => markAsDone(exercise.title)}
-                      disabled={isCompleted}
-                      className={`w-full h-14 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition-all ${
-                        isJustCompleted
-                          ? 'bg-green-500 text-white'
-                          : isCompleted
-                          ? 'bg-green-100 text-green-600 cursor-default'
-                          : 'bg-primary text-white hover:bg-blue-600 active:scale-[0.98] shadow-md shadow-primary/20'
-                      }`}
-                    >
-                      {isJustCompleted ? (
-                        <>
-                          <Check size={24} />
-                          Great Job! Completed!
-                        </>
-                      ) : isCompleted ? (
-                        <>
-                          <Check size={24} />
-                          Completed Today
-                        </>
-                      ) : (
-                        <>
-                          <Check size={24} />
-                          Mark as Done
-                        </>
-                      )}
-                    </button>
                   </div>
                 </div>
-              )
-            })}
-          </div>
-        </div>
+              </div>
 
-        {/* Footer */}
-        <div className="text-center pt-8">
-          <p className="text-sm text-slate-500">
-            💪 Keep up the great work! Consistency is key to recovery.
-          </p>
-          <div className="flex items-center justify-center gap-1 mt-4 text-xs text-slate-400">
-            <Calendar size={14} />
-            <span>
-              Plan created {new Date(plan.created_at).toLocaleDateString('en-BD', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric'
-              })}
-            </span>
-          </div>
+              {/* Description */}
+              {ex.description && (
+                <div style={{ padding: '0 18px 14px', fontSize: 15, color: '#4A7065', lineHeight: 1.6 }}>{ex.description}</div>
+              )}
+
+              {/* YouTube expand toggle */}
+              {ytId && (
+                <div>
+                  <button
+                    onClick={() => toggleExpand(i)}
+                    style={{ width: '100%', padding: '12px 18px', background: '#F0F7F4', border: 'none', borderTop: '1px solid #E2EDE9', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#0B6E4F', fontSize: 15, fontWeight: 600 }}
+                  >
+                    <span>▶ ভিডিও দেখুন</span>
+                    {isOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                  </button>
+                  {isOpen && (
+                    <div style={{ aspectRatio: '16/9', background: '#000' }}>
+                      <iframe
+                        width="100%"
+                        height="100%"
+                        src={`https://www.youtube.com/embed/${ytId}?rel=0`}
+                        title={ex.title}
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        style={{ display: 'block', width: '100%', height: '100%' }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mark as done */}
+              <div style={{ padding: '14px 18px 18px', borderTop: '1px solid #E2EDE9', background: isDone ? '#F0FDF4' : '#fff' }}>
+                <button
+                  onClick={() => markDone(ex.title)}
+                  disabled={isDone}
+                  style={{
+                    width: '100%', height: 58, borderRadius: 16, border: 'none', cursor: isDone ? 'default' : 'pointer',
+                    fontSize: 18, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+                    transition: 'all 0.2s',
+                    background: isJust ? '#16A34A' : isDone ? '#DCFCE7' : '#0B6E4F',
+                    color: isDone ? '#16A34A' : '#fff',
+                    boxShadow: isDone ? 'none' : '0 4px 16px rgba(11,110,79,.3)',
+                    transform: isDone ? 'none' : undefined,
+                  }}
+                  onMouseDown={e => { if (!isDone) e.currentTarget.style.transform = 'scale(0.97)' }}
+                  onMouseUp={e => { e.currentTarget.style.transform = 'scale(1)' }}
+                  onTouchStart={e => { if (!isDone) e.currentTarget.style.transform = 'scale(0.97)' }}
+                  onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
+                >
+                  {isJust ? (
+                    <><Check size={24} strokeWidth={3} /> চমৎকার! সম্পন্ন হয়েছে! 🎉</>
+                  ) : isDone ? (
+                    <><Check size={24} strokeWidth={3} /> সম্পন্ন হয়েছে ✓</>
+                  ) : (
+                    <>✓ সম্পন্ন করেছি</>
+                  )}
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Footer */}
+      <div style={{ textAlign: 'center', padding: '0 20px 48px' }}>
+        <div style={{ fontSize: 15, color: '#4A7065', lineHeight: 1.7 }}>
+          💪 নিয়মিত ব্যায়াম করুন — সুস্থতার চাবিকাঠি
         </div>
-      </main>
+        <div style={{ marginTop: 12, fontSize: 13, color: '#8FAD9F' }}>PhysioLink BD — আপনার সুস্বাস্থ্য আমাদের লক্ষ্য</div>
+        <div style={{ marginTop: 4, fontSize: 12, color: '#A8BFB8' }}>
+          {new Date(plan.created_at).toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' })}
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+      `}</style>
     </div>
   )
 }

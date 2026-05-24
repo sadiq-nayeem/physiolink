@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Search, Plus, Play, Edit, Trash2, Youtube, Dumbbell } from 'lucide-react'
+import { useState } from 'react'
+import { Search, Plus, Edit, Trash2, Play } from 'lucide-react'
 import { useExercises } from '../hooks/useExercises'
-import Header from '../components/layout/Header'
-import BottomNav from '../components/layout/BottomNav'
+import { useTheme } from '../hooks/useTheme'
+import { useIsDesktop, useIsWide } from '../hooks/useMediaQuery'
+import AppShell from '../components/layout/AppShell'
 import Modal from '../components/ui/Modal'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
@@ -11,311 +11,150 @@ import Textarea from '../components/ui/Textarea'
 import Card from '../components/ui/Card'
 
 const ExercisesPage = () => {
-  const navigate = useNavigate()
   const { exercises, loading, addExercise, updateExercise, deleteExercise, getYoutubeId } = useExercises()
+  const { lang } = useTheme()
+  const isDesktop = useIsDesktop()
+  const isWide = useIsWide()
   const [search, setSearch] = useState('')
-  const [showAddModal, setShowAddModal] = useState(false)
-  const [showEditModal, setShowEditModal] = useState(false)
-  const [showDeleteModal, setShowDeleteModal] = useState(false)
-  const [selectedExercise, setSelectedExercise] = useState(null)
-  const [formData, setFormData] = useState({
-    title: '',
-    youtube_url: '',
-    description: '',
-    default_sets: 3,
-    default_reps: 10,
-  })
+  const [showModal, setShowModal] = useState(false)
+  const [editTarget, setEditTarget] = useState(null)
+  const [formData, setFormData] = useState({ title: '', youtube_url: '', description: '', default_sets: 3, default_reps: 10 })
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      youtube_url: '',
-      description: '',
-      default_sets: 3,
-      default_reps: 10,
-    })
-  }
+  const filtered = exercises.filter(e => e.title.toLowerCase().includes(search.toLowerCase()))
 
-  const handleAddExercise = async (e) => {
-    e.preventDefault()
+  const openAdd = () => { setEditTarget(null); setFormData({ title: '', youtube_url: '', description: '', default_sets: 3, default_reps: 10 }); setShowModal(true) }
+  const openEdit = (e, ev) => { ev.stopPropagation(); setEditTarget(e); setFormData({ title: e.title, youtube_url: e.youtube_url || '', description: e.description || '', default_sets: e.default_sets, default_reps: e.default_reps }); setShowModal(true) }
+
+  const handleSubmit = async ev => {
+    ev.preventDefault()
     setIsSubmitting(true)
-
-    const { error } = await addExercise(formData)
-
-    if (error) {
-      alert('Error adding exercise: ' + error)
-    } else {
-      setShowAddModal(false)
-      resetForm()
-    }
-
+    const data = { ...formData, default_sets: +formData.default_sets, default_reps: +formData.default_reps }
+    if (editTarget) { await updateExercise(editTarget.id, data) }
+    else { await addExercise(data) }
+    setShowModal(false)
     setIsSubmitting(false)
   }
 
-  const handleEditClick = (exercise) => {
-    setSelectedExercise(exercise)
-    setFormData({
-      title: exercise.title,
-      youtube_url: exercise.youtube_url || '',
-      description: exercise.description || '',
-      default_sets: exercise.default_sets,
-      default_reps: exercise.default_reps,
-    })
-    setShowEditModal(true)
-  }
-
-  const handleUpdateExercise = async (e) => {
-    e.preventDefault()
-    setIsSubmitting(true)
-
-    const { error } = await updateExercise(selectedExercise.id, formData)
-
-    if (error) {
-      alert('Error updating exercise: ' + error)
-    } else {
-      setShowEditModal(false)
-      setSelectedExercise(null)
-      resetForm()
-    }
-
-    setIsSubmitting(false)
-  }
-
-  const handleDeleteConfirm = async () => {
-    if (selectedExercise) {
-      const { error } = await deleteExercise(selectedExercise.id)
-      if (error) {
-        alert('Error deleting exercise: ' + error)
-      } else {
-        setShowDeleteModal(false)
-        setSelectedExercise(null)
-      }
+  const handleDelete = async (id, ev) => {
+    ev.stopPropagation()
+    if (window.confirm(lang === 'bn' ? 'মুছে ফেলবেন?' : 'Delete this exercise?')) {
+      await deleteExercise(id)
     }
   }
 
-  const filteredExercises = exercises.filter(ex =>
-    ex.title.toLowerCase().includes(search.toLowerCase())
-  )
+  const previewId = getYoutubeId(formData.youtube_url)
 
-  const ExerciseForm = ({ onSubmit, submitLabel, isLoading }) => (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <Input
-        label="Exercise Title"
-        value={formData.title}
-        onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-        placeholder="e.g. Knee Strengthening"
-        required
-      />
-      <Input
-        label="YouTube URL"
-        value={formData.youtube_url}
-        onChange={(e) => setFormData({ ...formData, youtube_url: e.target.value })}
-        placeholder="https://youtube.com/watch?v=..."
-      />
-      {formData.youtube_url && getYoutubeId(formData.youtube_url) && (
-        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-          <p className="text-xs text-blue-600 dark:text-blue-400 flex items-center gap-2">
-            <Youtube size={16} />
-            Video will be embedded
-          </p>
-        </div>
-      )}
-      <Textarea
-        label="Description (Optional)"
-        value={formData.description}
-        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-        placeholder="Brief description of the exercise..."
-        rows={3}
-      />
-      <div className="grid grid-cols-2 gap-4">
-        <Input
-          label="Default Sets"
-          type="number"
-          value={formData.default_sets}
-          onChange={(e) => setFormData({ ...formData, default_sets: parseInt(e.target.value) || 1 })}
-          min={1}
-          max={10}
-        />
-        <Input
-          label="Default Reps"
-          type="number"
-          value={formData.default_reps}
-          onChange={(e) => setFormData({ ...formData, default_reps: parseInt(e.target.value) || 1 })}
-          min={1}
-          max={50}
-        />
-      </div>
-      <div className="flex gap-3 mt-4">
-        <Button
-          type="button"
-          variant="ghost"
-          className="flex-1"
-          onClick={() => {
-            setShowAddModal(false)
-            setShowEditModal(false)
-            resetForm()
-          }}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" className="flex-1" isLoading={isLoading}>
-          {submitLabel}
-        </Button>
-      </div>
-    </form>
-  )
+  const gridCols = isWide ? 'repeat(4, 1fr)' : isDesktop ? 'repeat(3, 1fr)' : '1fr 1fr'
+  const thumbHeight = isDesktop ? 140 : 76
+
+  const headerRight = isDesktop ? (
+    <button
+      onClick={openAdd}
+      style={{
+        height: 38, padding: '0 14px', borderRadius: 11,
+        background: 'var(--color-primary)', color: '#fff', border: 'none',
+        fontSize: 13, fontWeight: 600, cursor: 'pointer',
+        display: 'flex', alignItems: 'center', gap: 6, outline: 'none',
+        boxShadow: '0 4px 12px color-mix(in oklab, var(--color-primary) 28%, transparent)',
+      }}
+    >
+      <Plus size={15} />{lang === 'bn' ? 'ব্যায়াম যোগ' : 'Add exercise'}
+    </button>
+  ) : null
 
   return (
-    <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
-      <Header title="Exercise Library" />
+    <AppShell
+      title={lang === 'bn' ? 'ব্যায়াম' : 'Exercises'}
+      subtitle={isDesktop ? (lang === 'bn' ? 'ব্যায়াম লাইব্রেরি' : 'Exercise library') : undefined}
+      headerRight={headerRight}
+      mobileHeader={!isDesktop}
+    >
+      {/* Search */}
+      <div style={{ marginBottom: 16, maxWidth: isDesktop ? 420 : '100%' }}>
+        <Input icon={Search} placeholder={lang === 'bn' ? 'ব্যায়াম খুঁজুন…' : 'Search exercises…'} value={search} onChange={e => setSearch(e.target.value)} />
+      </div>
 
-      <main className="max-w-mobile mx-auto px-4 pt-6 space-y-4">
-        {/* Search Bar */}
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-          <input
-            type="text"
-            placeholder="Search exercises..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-12 pl-12 pr-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-base focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
-          />
+      {loading ? (
+        <div style={{ display: 'grid', gridTemplateColumns: gridCols, gap: 12 }}>
+          {[1,2,3,4,5,6,7,8].map(i => <div key={i} style={{ height: 220, borderRadius: 16, background: 'var(--color-surface-muted)' }} />)}
         </div>
-
-        {/* Add Exercise Button */}
-        <Button onClick={() => setShowAddModal(true)} className="w-full">
-          <Plus size={20} className="mr-2" />
-          Add New Exercise
-        </Button>
-
-        {/* Exercises List */}
-        {loading ? (
-          <div className="text-center py-12 text-slate-500">
-            Loading exercises...
-          </div>
-        ) : filteredExercises.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-              <Dumbbell className="text-slate-400" size={32} />
-            </div>
-            <p className="text-slate-500">
-              {search ? 'No exercises found' : 'No exercises yet. Add your first exercise!'}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredExercises.map((exercise) => (
-              <Card key={exercise.id} padding="sm">
-                <div className="flex items-start gap-4">
-                  {exercise.youtube_url && getYoutubeId(exercise.youtube_url) && (
-                    <div className="w-20 h-14 rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 relative">
-                      <img
-                        src={`https://img.youtube.com/vi/${getYoutubeId(exercise.youtube_url)}/mqdefault.jpg`}
-                        alt={exercise.title}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                        <Play className="text-white" size={16} fill="white" />
-                      </div>
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-slate-900 dark:text-white truncate">
-                      {exercise.title}
-                    </h3>
-                    {exercise.description && (
-                      <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2">
-                        {exercise.description}
-                      </p>
-                    )}
-                    <div className="flex gap-3 mt-2">
-                      <span className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-full">
-                        {exercise.default_sets} sets × {exercise.default_reps} reps
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => handleEditClick(exercise)}
-                      className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
-                    >
-                      <Edit size={18} />
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedExercise(exercise)
-                        setShowDeleteModal(true)
-                      }}
-                      className="p-2 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-500"
-                    >
-                      <Trash2 size={18} />
-                    </button>
+      ) : filtered.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--color-text-muted)', fontSize: 14 }}>
+          {search ? (lang === 'bn' ? 'কোনো ব্যায়াম পাওয়া যায়নি' : 'No exercises found') : (lang === 'bn' ? 'এখনো কোনো ব্যায়াম নেই' : 'No exercises yet')}
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: gridCols, gap: isDesktop ? 14 : 10 }}>
+          {filtered.map(e => {
+            const thumb = getYoutubeId(e.youtube_url)
+            return (
+              <Card key={e.id} padding="sm">
+                <div style={{
+                  height: thumbHeight, borderRadius: 12, marginBottom: 12, overflow: 'hidden',
+                  background: thumb ? `url(https://img.youtube.com/vi/${thumb}/mqdefault.jpg) center/cover` : 'var(--color-surface-muted)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative',
+                }}>
+                  <div style={{
+                    width: isDesktop ? 48 : 36, height: isDesktop ? 48 : 36, borderRadius: '50%',
+                    background: 'rgba(0,0,0,.55)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Play size={isDesktop ? 18 : 14} color="#fff" fill="#fff" />
                   </div>
                 </div>
+                <div style={{ fontSize: isDesktop ? 14 : 13, fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.01em', lineHeight: 1.3, marginBottom: 4 }}>{e.title}</div>
+                <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 10 }}>
+                  {lang === 'bn' ? `${e.default_sets}×${e.default_reps}` : `${e.default_sets} sets × ${e.default_reps} reps`}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button onClick={ev => openEdit(e, ev)} style={{ flex: 1, height: 30, borderRadius: 8, border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer', fontSize: 11, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                    <Edit size={12} />{lang === 'bn' ? 'সম্পাদনা' : 'Edit'}
+                  </button>
+                  <button onClick={ev => handleDelete(e.id, ev)} style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-danger)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Trash2 size={12} />
+                  </button>
+                </div>
               </Card>
-            ))}
-          </div>
-        )}
-      </main>
-
-      {/* Add Exercise Modal */}
-      <Modal
-        isOpen={showAddModal}
-        onClose={() => {
-          setShowAddModal(false)
-          resetForm()
-        }}
-        title="Add New Exercise"
-      >
-        <ExerciseForm onSubmit={handleAddExercise} submitLabel="Add Exercise" isLoading={isSubmitting} />
-      </Modal>
-
-      {/* Edit Exercise Modal */}
-      <Modal
-        isOpen={showEditModal}
-        onClose={() => {
-          setShowEditModal(false)
-          setSelectedExercise(null)
-          resetForm()
-        }}
-        title="Edit Exercise"
-      >
-        <ExerciseForm onSubmit={handleUpdateExercise} submitLabel="Save Changes" isLoading={isSubmitting} />
-      </Modal>
-
-      {/* Delete Modal */}
-      <Modal
-        isOpen={showDeleteModal}
-        onClose={() => setShowDeleteModal(false)}
-        title="Delete Exercise?"
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <p className="text-slate-600 dark:text-slate-300">
-            Are you sure you want to delete <strong>{selectedExercise?.title}</strong>? This action cannot be undone.
-          </p>
-          <div className="flex gap-3">
-            <Button
-              variant="ghost"
-              className="flex-1"
-              onClick={() => setShowDeleteModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              className="flex-1"
-              onClick={handleDeleteConfirm}
-            >
-              Delete
-            </Button>
-          </div>
+            )
+          })}
         </div>
-      </Modal>
+      )}
 
-      <BottomNav />
-    </div>
+      {!isDesktop && (
+        <button
+          onClick={openAdd}
+          style={{
+            position: 'fixed', bottom: 88, right: 18,
+            width: 56, height: 56, borderRadius: 18,
+            background: 'var(--color-primary)', color: '#fff', border: 'none', cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 8px 24px color-mix(in oklab, var(--color-primary) 40%, transparent)',
+            zIndex: 40,
+          }}
+        >
+          <Plus size={24} />
+        </button>
+      )}
+
+      <Modal isOpen={showModal} onClose={() => setShowModal(false)} size="md" title={editTarget ? (lang === 'bn' ? 'ব্যায়াম সম্পাদনা' : 'Edit Exercise') : (lang === 'bn' ? 'ব্যায়াম যোগ করুন' : 'Add Exercise')}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Input label={lang === 'bn' ? 'শিরোনাম *' : 'Title *'} placeholder={lang === 'bn' ? 'ব্যায়ামের নাম' : 'Exercise name'} value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} required />
+          <Input label="YouTube URL" placeholder="https://youtube.com/watch?v=..." value={formData.youtube_url} onChange={e => setFormData({ ...formData, youtube_url: e.target.value })} />
+          {previewId && (
+            <img src={`https://img.youtube.com/vi/${previewId}/mqdefault.jpg`} alt="preview" style={{ width: '100%', borderRadius: 10, aspectRatio: '16/9', objectFit: 'cover' }} />
+          )}
+          <Textarea label={lang === 'bn' ? 'বিবরণ' : 'Description'} placeholder={lang === 'bn' ? 'ব্যায়ামের বিবরণ' : 'Exercise description'} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <Input label={lang === 'bn' ? 'সেট' : 'Sets'} type="number" min="1" value={formData.default_sets} onChange={e => setFormData({ ...formData, default_sets: e.target.value })} />
+            <Input label={lang === 'bn' ? 'বার' : 'Reps'} type="number" min="1" value={formData.default_reps} onChange={e => setFormData({ ...formData, default_reps: e.target.value })} />
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Button variant="outline" full onClick={() => setShowModal(false)} type="button">{lang === 'bn' ? 'বাতিল' : 'Cancel'}</Button>
+            <Button full type="submit" isLoading={isSubmitting}>{editTarget ? (lang === 'bn' ? 'আপডেট' : 'Update') : (lang === 'bn' ? 'যোগ করুন' : 'Add')}</Button>
+          </div>
+        </form>
+      </Modal>
+    </AppShell>
   )
 }
 
