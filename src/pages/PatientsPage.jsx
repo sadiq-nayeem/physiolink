@@ -168,8 +168,8 @@ const PatientsPage = () => {
           <Input label={lang === 'bn' ? 'ফোন নম্বর *' : 'Phone *'} placeholder="01XXXXXXXXX" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })} required />
           <Input label={lang === 'bn' ? 'রোগের বিবরণ' : 'Condition'} placeholder={lang === 'bn' ? 'যেমন: কোমর ব্যথা' : 'e.g. Lower back pain'} value={formData.condition} onChange={e => setFormData({ ...formData, condition: e.target.value })} />
           <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
-            <Button variant="outline" full onClick={() => setShowAddModal(false)} type="button">{lang === 'bn' ? 'বাতিল' : 'Cancel'}</Button>
-            <Button full type="submit" isLoading={isSubmitting}>{lang === 'bn' ? 'যোগ করুন' : 'Add Patient'}</Button>
+            <Button variant="outline" onClick={() => setShowAddModal(false)} type="button" style={{ flex: 1 }}>{lang === 'bn' ? 'বাতিল' : 'Cancel'}</Button>
+            <Button type="submit" isLoading={isSubmitting} style={{ flex: 1 }}>{lang === 'bn' ? 'যোগ করুন' : 'Add Patient'}</Button>
           </div>
         </form>
       </Modal>
