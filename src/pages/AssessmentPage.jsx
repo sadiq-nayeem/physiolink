@@ -1,455 +1,283 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Minus, Check, Search, Youtube, FlaskConical } from 'lucide-react'
-import { useAuth } from '../hooks/useAuth'
+import { Check, X, ChevronRight, ChevronLeft, Flag, ClipboardList } from 'lucide-react'
 import { usePatients } from '../hooks/usePatients'
-import { useExercises } from '../hooks/useExercises'
-import Header from '../components/layout/Header'
-import BottomNav from '../components/layout/BottomNav'
+import { useQuestions } from '../hooks/useQuestions'
+import { useAssessments } from '../hooks/useAssessments'
+import { useTheme } from '../hooks/useTheme'
+import { useIsDesktop } from '../hooks/useMediaQuery'
+import AppShell from '../components/layout/AppShell'
 import Button from '../components/ui/Button'
-import Input from '../components/ui/Input'
-import Textarea from '../components/ui/Textarea'
 import Card from '../components/ui/Card'
+import Textarea from '../components/ui/Textarea'
+import Badge from '../components/ui/Badge'
+import QuestionRenderer, { triggerHits } from '../components/assessment/QuestionRenderer'
+import RedFlagBanner from '../components/assessment/RedFlagBanner'
+import { CATEGORIES } from '../data/questionBank'
+
+const STEP_LABELS = [
+  { id: 'chief',      en: 'Complaint',  bn: 'সমস্যা' },
+  { id: 'common',     en: 'History',    bn: 'ইতিহাস' },
+  { id: 'red_flag',   en: 'Red flags',  bn: 'সতর্কতা' },
+  { id: 'category',   en: 'Specifics',  bn: 'বিশেষ' },
+  { id: 'goals',      en: 'Goals',      bn: 'লক্ষ্য' },
+]
 
 const AssessmentPage = () => {
   const { patientId } = useParams()
   const navigate = useNavigate()
-  const { isDemo } = useAuth()
   const { patients } = usePatients()
-  const { exercises, getYoutubeId } = useExercises()
+  const { questions, loading: qLoading, isOwn } = useQuestions()
+  const { create: createAssessment } = useAssessments(patientId)
+  const { lang } = useTheme()
+  const isDesktop = useIsDesktop()
 
   const [patient, setPatient] = useState(null)
   const [step, setStep] = useState(1)
-  const [plans, setPlans] = useState([])
-
-  // Assessment data
-  const [assessment, setAssessment] = useState({
-    pain_level: 5,
-    primary_goal: '',
-    mobility: 'partial',
-    red_flags: [],
-    clinical_notes: '',
-  })
-
-  // Exercise selection
-  const [selectedExercises, setSelectedExercises] = useState([])
-  const [searchExercises, setSearchExercises] = useState('')
+  const [answers, setAnswers] = useState({})
+  const [notes, setNotes] = useState('')
+  const [done, setDone] = useState(false)
+  const [savedId, setSavedId] = useState(null)
 
   useEffect(() => {
-    // Find patient from patients list (works for both demo and real mode)
-    const foundPatient = patients.find(p => p.id === patientId)
-    setPatient(foundPatient || null)
-
-    // Load existing plans for this patient
-    const existingPlans = JSON.parse(localStorage.getItem(`demo-plans-${patientId}`) || '[]')
-    setPlans(existingPlans)
+    setPatient(patients.find(p => p.id === patientId) || null)
   }, [patientId, patients])
 
-  const toggleExercise = (exercise) => {
-    const exists = selectedExercises.find(e => e.id === exercise.id)
-    if (exists) {
-      setSelectedExercises(selectedExercises.filter(e => e.id !== exercise.id))
-    } else {
-      setSelectedExercises([...selectedExercises, {
-        ...exercise,
-        assigned_sets: exercise.default_sets,
-        assigned_reps: exercise.default_reps,
-      }])
+  const chiefComplaint = answers['common-chief-complaint'] || null
+
+  // Group questions by category. Common excludes chief-complaint (asked in step 1 separately).
+  const commonQs   = useMemo(() => questions.filter(q => q.category === 'common' && q.id !== 'common-chief-complaint').sort((a, b) => a.sort_order - b.sort_order), [questions])
+  const redFlagQs  = useMemo(() => questions.filter(q => q.category === 'red_flag').sort((a, b) => a.sort_order - b.sort_order), [questions])
+  const categoryQs = useMemo(() => chiefComplaint
+    ? questions.filter(q => q.category === chiefComplaint).sort((a, b) => a.sort_order - b.sort_order)
+    : [], [questions, chiefComplaint])
+  const goalsQs    = useMemo(() => questions.filter(q => q.category === 'goals').sort((a, b) => a.sort_order - b.sort_order), [questions])
+  const customQs   = useMemo(() => questions.filter(q =>
+    isOwn(q) && (q.category === 'custom' || q.category === chiefComplaint || q.category === 'goals')
+  ).sort((a, b) => a.sort_order - b.sort_order), [questions, chiefComplaint, isOwn])
+
+  // Evaluate red flags across ALL answered questions, not just the red_flag block
+  // (some category Qs are flagged too, e.g. cauda equina questions in lower_back).
+  const triggeredFlags = useMemo(() => {
+    const ids = []
+    for (const q of questions) {
+      if (!q.is_red_flag) continue
+      if (triggerHits(q.red_flag_trigger, answers[q.id])) ids.push(q.id)
     }
+    return ids
+  }, [questions, answers])
+
+  const setAnswer = (qid, value) => setAnswers(prev => ({ ...prev, [qid]: value }))
+
+  const chiefComplaintQ = useMemo(() => questions.find(q => q.id === 'common-chief-complaint'), [questions])
+
+  const canAdvance = () => {
+    if (step === 1) return !!chiefComplaint
+    return true
   }
 
-  const updateExerciseReps = (exerciseId, field, value) => {
-    setSelectedExercises(selectedExercises.map(e =>
-      e.id === exerciseId ? { ...e, [field]: value } : e
-    ))
+  const handleSubmit = async () => {
+    const { data } = await createAssessment({
+      chief_complaint: chiefComplaint,
+      answers,
+      red_flags_triggered: triggeredFlags,
+      notes: notes || null,
+    })
+    setSavedId(data?.id || null)
+    setDone(true)
   }
 
-  const toggleRedFlag = (flag) => {
-    if (assessment.red_flags.includes(flag)) {
-      setAssessment({ ...assessment, red_flags: assessment.red_flags.filter(f => f !== flag) })
-    } else {
-      setAssessment({ ...assessment, red_flags: [...assessment.red_flags, flag] })
-    }
-  }
+  if (!patient) return (
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <p style={{ color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'রোগী পাওয়া যায়নি' : 'Patient not found'}</p>
+    </div>
+  )
 
-  const handleCreatePlan = async () => {
-    try {
-      const share_token = crypto.randomUUID()
-
-      const planData = {
-        id: crypto.randomUUID(),
-        patient_id: patientId,
-        share_token,
-        assessment_data: assessment,
-        exercises: selectedExercises.map(e => ({
-          id: e.id,
-          title: e.title,
-          youtube_url: e.youtube_url,
-          description: e.description,
-          sets: e.assigned_sets,
-          reps: e.assigned_reps,
-        })),
-        created_at: new Date().toISOString(),
-      }
-
-      if (isDemo) {
-        // Demo mode - save to localStorage
-        const updatedPlans = [...plans, planData]
-        setPlans(updatedPlans)
-        localStorage.setItem(`demo-plans-${patientId}`, JSON.stringify(updatedPlans))
-        localStorage.setItem(`demo-plan-${share_token}`, JSON.stringify(planData))
-        navigate(`/plans/${share_token}`)
-      } else {
-        // Real mode - save to Supabase
-        const { data, error } = await supabase
-          .from('treatment_plans')
-          .insert({
-            patient_id: patientId,
-            share_token,
-            assessment_data: assessment,
-            exercises: selectedExercises.map(e => ({
-              id: e.id,
-              title: e.title,
-              youtube_url: e.youtube_url,
-              description: e.description,
-              sets: e.assigned_sets,
-              reps: e.assigned_reps,
-            })),
-          })
-          .select('share_token')
-          .single()
-
-        if (error) throw error
-        navigate(`/plans/${data.share_token}`)
-      }
-    } catch (error) {
-      alert('Error creating plan: ' + error.message)
-    }
-  }
-
-  const redFlagsList = [
-    { id: 'fever', label: 'Fever', icon: '🌡️' },
-    { id: 'weight_loss', label: 'Unexplained Weight Loss', icon: '⚖️' },
-    { id: 'numbness', label: 'Numbness/Tingling', icon: '📍' },
-    { id: 'night_pain', label: 'Night Pain', icon: '🌙' },
-    { id: 'history_cancer', label: 'Cancer History', icon: '🏥' },
-  ]
-
-  if (!patient) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ backgroundColor: '#f5f7f8' }}>
-        <p className="text-slate-500 mb-4">Patient not found</p>
-        <Button onClick={() => navigate('/patients')}>Go Back</Button>
+  if (done) return (
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0 24px', textAlign: 'center' }}>
+      <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--color-primary-soft)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
+        <ClipboardList size={40} />
       </div>
-    )
-  }
-
-  if (step === 1) {
-    return (
-      <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
-        <Header>
-          <button
-            onClick={() => navigate(`/patients/${patientId}`)}
-            className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500"
-          >
-            <ArrowLeft size={24} />
-          </button>
-        </Header>
-
-        <main className="max-w-mobile mx-auto px-4 pt-4 space-y-6">
-          {/* Demo Mode Banner */}
-          {isDemo && (
-            <div className="bg-purple-100 border border-purple-200 rounded-xl p-3 flex items-center gap-2">
-              <FlaskConical className="text-purple-600" size={16} />
-              <p className="text-xs text-purple-700">Demo Mode - Plan will be saved locally</p>
-            </div>
-          )}
-
-          {/* Progress */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
-            <div className="flex-1 h-2 rounded-full bg-slate-200"></div>
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-bold" style={{ color: '#0f172a' }}>Patient Assessment</h2>
-            <p className="text-slate-500">{patient.name}</p>
-          </div>
-
-          <Card>
-            <div className="space-y-6">
-              {/* Pain Level */}
-              <div>
-                <label className="text-sm font-semibold text-slate-700 mb-3 block">
-                  Pain Level (1-10): <span className="text-xl font-bold" style={{ color: '#0d7ff2' }}>{assessment.pain_level}</span>
-                </label>
-                <input
-                  type="range"
-                  min="1"
-                  max="10"
-                  value={assessment.pain_level}
-                  onChange={(e) => setAssessment({ ...assessment, pain_level: parseInt(e.target.value) })}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
-                  style={{ accentColor: '#0d7ff2' }}
-                />
-                <div className="flex justify-between text-xs text-slate-400 mt-1">
-                  <span>Mild</span>
-                  <span>Moderate</span>
-                  <span>Severe</span>
-                </div>
-              </div>
-
-              {/* Primary Goal */}
-              <Input
-                label="Primary Goal"
-                value={assessment.primary_goal}
-                onChange={(e) => setAssessment({ ...assessment, primary_goal: e.target.value })}
-                placeholder="e.g. Walk without pain, Return to sports"
-                required
-              />
-
-              {/* Mobility Level */}
-              <div>
-                <label className="text-sm font-semibold text-slate-700 mb-2 block">
-                  Mobility Level
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {['limited', 'partial', 'normal'].map((level) => (
-                    <button
-                      key={level}
-                      type="button"
-                      onClick={() => setAssessment({ ...assessment, mobility: level })}
-                      className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                        assessment.mobility === level
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {level.charAt(0).toUpperCase() + level.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Red Flags */}
-              <div>
-                <label className="text-sm font-semibold text-slate-700 mb-3 block">
-                  Red Flags (select any that apply)
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {redFlagsList.map((flag) => (
-                    <button
-                      key={flag.id}
-                      type="button"
-                      onClick={() => toggleRedFlag(flag.id)}
-                      className={`p-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                        assessment.red_flags.includes(flag.id)
-                          ? 'border-red-500 bg-red-50 text-red-600'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      <span className="text-lg mr-1">{flag.icon}</span>
-                      {flag.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Clinical Notes */}
-              <Textarea
-                label="Clinical Notes"
-                value={assessment.clinical_notes}
-                onChange={(e) => setAssessment({ ...assessment, clinical_notes: e.target.value })}
-                placeholder="Detailed assessment notes, observations, recommendations..."
-                rows={4}
-              />
-            </div>
-          </Card>
-
-          <Button
-            className="w-full"
-            onClick={() => setStep(2)}
-            disabled={!assessment.primary_goal.trim()}
-          >
-            Continue to Exercises
-          </Button>
-        </main>
+      <div style={{ fontSize: 22, fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.02em', marginBottom: 8 }}>
+        {lang === 'bn' ? 'মূল্যায়ন সংরক্ষিত' : 'Assessment saved'}
       </div>
-    )
-  }
-
-  // Step 2: Exercise Selection
-  return (
-    <div className="min-h-screen pb-24" style={{ backgroundColor: '#f5f7f8' }}>
-      <Header>
-        <button
-          onClick={() => setStep(1)}
-          className="p-2 -ml-2 rounded-lg hover:bg-slate-100 text-slate-500"
-        >
-          <ArrowLeft size={24} />
-        </button>
-      </Header>
-
-      <main className="max-w-mobile mx-auto px-4 pt-4 space-y-6">
-        {/* Progress */}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
-          <div className="flex-1 h-2 rounded-full" style={{ backgroundColor: '#0d7ff2' }}></div>
-        </div>
-
-        <div>
-          <h2 className="text-2xl font-bold" style={{ color: '#0f172a' }}>Select Exercises</h2>
-          <p className="text-slate-500">
-            {selectedExercises.length} exercise{selectedExercises.length !== 1 ? 's' : ''} selected
-          </p>
-        </div>
-
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-          <input
-            type="text"
-            placeholder="Search exercises..."
-            value={searchExercises}
-            onChange={(e) => setSearchExercises(e.target.value)}
-            className="w-full h-12 pl-12 pr-4 bg-white border border-slate-200 rounded-xl text-base"
-          />
-        </div>
-
-        {/* Selected Exercises */}
-        {selectedExercises.length > 0 && (
-          <div>
-            <h3 className="text-sm font-semibold text-slate-700 mb-3">
-              Selected Exercises
-            </h3>
-            <div className="space-y-2">
-              {selectedExercises.map((exercise) => (
-                <Card key={exercise.id} padding="sm">
-                  <div className="flex items-center gap-3">
-                    {exercise.youtube_url && getYoutubeId(exercise.youtube_url) && (
-                      <img
-                        src={`https://img.youtube.com/vi/${getYoutubeId(exercise.youtube_url)}/default.jpg`}
-                        alt={exercise.title}
-                        className="w-16 h-12 rounded object-cover"
-                      />
-                    )}
-                    <div className="flex-1">
-                      <p className="font-medium" style={{ color: '#0f172a' }}>{exercise.title}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateExerciseReps(exercise.id, 'assigned_sets', Math.max(1, exercise.assigned_sets - 1))}
-                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
-                          >
-                            <Minus size={12} />
-                          </button>
-                          <span className="text-sm font-medium w-8 text-center">{exercise.assigned_sets}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateExerciseReps(exercise.id, 'assigned_sets', exercise.assigned_sets + 1)}
-                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
-                          >
-                            <Plus size={12} />
-                          </button>
-                          <span className="text-xs text-slate-500">sets</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateExerciseReps(exercise.id, 'assigned_reps', Math.max(1, exercise.assigned_reps - 1))}
-                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
-                          >
-                            <Minus size={12} />
-                          </button>
-                          <span className="text-sm font-medium w-8 text-center">{exercise.assigned_reps}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateExerciseReps(exercise.id, 'assigned_reps', exercise.assigned_reps + 1)}
-                            className="w-6 h-6 rounded bg-slate-100 flex items-center justify-center"
-                          >
-                            <Plus size={12} />
-                          </button>
-                          <span className="text-xs text-slate-500">reps</span>
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleExercise(exercise)}
-                      className="p-2 rounded-lg hover:bg-red-50 text-red-500"
-                    >
-                      <Minus size={18} />
-                    </button>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Available Exercises */}
-        <div>
-          <h3 className="text-sm font-semibold text-slate-700 mb-3">
-            Available Exercises
-          </h3>
-          {exercises.filter(ex => !selectedExercises.find(se => se.id === ex.id)).length === 0 ? (
-            <Card>
-              <p className="text-center text-slate-500 py-4">No exercises available</p>
-            </Card>
-          ) : (
-            <div className="space-y-2">
-              {exercises
-                .filter(ex => !selectedExercises.find(se => se.id === ex.id))
-                .filter(ex => ex.title.toLowerCase().includes(searchExercises.toLowerCase()))
-                .map((exercise) => (
-                  <Card
-                    key={exercise.id}
-                    padding="sm"
-                    onClick={() => toggleExercise(exercise)}
-                    className="cursor-pointer hover:border-primary/50"
-                  >
-                    <div className="flex items-center gap-3">
-                      {exercise.youtube_url && getYoutubeId(exercise.youtube_url) && (
-                        <div className="relative w-16 h-12 rounded overflow-hidden shrink-0">
-                          <img
-                            src={`https://img.youtube.com/vi/${getYoutubeId(exercise.youtube_url)}/default.jpg`}
-                            alt={exercise.title}
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                            <Youtube className="text-white" size={16} />
-                          </div>
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium" style={{ color: '#0f172a' }}>{exercise.title}</p>
-                        <p className="text-xs text-slate-500">
-                          {exercise.default_sets} sets × {exercise.default_reps} reps
-                        </p>
-                      </div>
-                      <div className="w-8 h-8 rounded-full border-2 border-slate-200 flex items-center justify-center">
-                        <Plus size={16} className="text-slate-400" />
-                      </div>
-                    </div>
-                  </Card>
-                ))}
-            </div>
-          )}
-        </div>
-
-        <Button
-          className="w-full"
-          onClick={handleCreatePlan}
-          disabled={selectedExercises.length === 0}
-        >
-          Create Treatment Plan
+      <div style={{ fontSize: 14, color: 'var(--color-text-muted)', marginBottom: 24, lineHeight: 1.5 }}>
+        {triggeredFlags.length > 0
+          ? (lang === 'bn'
+              ? `${triggeredFlags.length}টি সতর্ক সংকেত — রেফারেল বিবেচনা করুন`
+              : `${triggeredFlags.length} red flag${triggeredFlags.length > 1 ? 's' : ''} — consider referral`)
+          : (lang === 'bn' ? 'এখন চিকিৎসা পরিকল্পনা তৈরি করুন' : 'Now create a treatment plan')}
+      </div>
+      <div style={{ width: '100%', maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <Button full size="lg" icon={ChevronRight}
+          onClick={() => navigate(`/patients/${patientId}/new-plan${savedId ? `?assessment_id=${savedId}` : ''}`)}>
+          {lang === 'bn' ? 'প্ল্যান তৈরি করুন' : 'Create treatment plan'}
         </Button>
-      </main>
+        <Button full size="md" variant="ghost" onClick={() => navigate(`/patients/${patientId}`)}>
+          {lang === 'bn' ? 'পরে' : 'Done'}
+        </Button>
+      </div>
     </div>
+  )
 
-      <BottomNav />
+  const stepper = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', paddingBottom: 4 }}>
+      {STEP_LABELS.map((l, i) => {
+        const idx = i + 1, active = step === idx, finished = step > idx
+        return (
+          <div key={l.id} style={{ display: 'flex', alignItems: 'center', flex: i < STEP_LABELS.length - 1 ? 1 : 'none', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <div style={{ width: 22, height: 22, borderRadius: '50%', background: finished || active ? 'var(--color-primary)' : 'var(--color-surface-muted)', color: finished || active ? '#fff' : 'var(--color-text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700 }}>
+                {finished ? <Check size={11} strokeWidth={2.8} /> : idx}
+              </div>
+              <span style={{ fontSize: 12, fontWeight: active ? 600 : 500, color: active ? 'var(--color-text)' : 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{l[lang]}</span>
+            </div>
+            {i < STEP_LABELS.length - 1 && <div style={{ flex: 1, height: 2, background: finished ? 'var(--color-primary)' : 'var(--color-border)', margin: '0 6px', borderRadius: 1, minWidth: 8 }} />}
+          </div>
+        )
+      })}
     </div>
+  )
+
+  const renderQuestionList = (qs) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {qs.map(q => (
+        <Card key={q.id} padding="md">
+          <QuestionRenderer
+            question={q}
+            value={answers[q.id]}
+            onChange={(v) => setAnswer(q.id, v)}
+            lang={lang}
+          />
+        </Card>
+      ))}
+    </div>
+  )
+
+  const stepContent = (
+    <>
+      {step === 1 && chiefComplaintQ && (
+        <Card padding="md">
+          <QuestionRenderer
+            question={chiefComplaintQ}
+            value={chiefComplaint}
+            onChange={(v) => setAnswer('common-chief-complaint', v)}
+            lang={lang}
+          />
+        </Card>
+      )}
+
+      {step === 2 && renderQuestionList(commonQs)}
+
+      {step === 3 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Flag size={14} style={{ color: 'var(--color-danger)' }} />
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)' }}>
+              {lang === 'bn' ? 'সতর্ক সংকেত যাচাই' : 'Red flag screening'}
+            </span>
+          </div>
+          {renderQuestionList(redFlagQs)}
+        </div>
+      )}
+
+      {step === 4 && (
+        chiefComplaint
+          ? (categoryQs.length > 0
+              ? renderQuestionList(categoryQs)
+              : <Card padding="md"><p style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'এই বিভাগের জন্য নির্দিষ্ট প্রশ্ন নেই।' : 'No specific questions for this category.'}</p></Card>)
+          : <Card padding="md"><p style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'প্রথমে সমস্যা নির্বাচন করুন।' : 'Pick a chief complaint first.'}</p></Card>
+      )}
+
+      {step === 5 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {renderQuestionList(goalsQs)}
+          {customQs.length > 0 && (
+            <>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginTop: 4 }}>
+                {lang === 'bn' ? 'আপনার নিজস্ব প্রশ্ন' : 'Your custom questions'}
+              </div>
+              {renderQuestionList(customQs)}
+            </>
+          )}
+          <Card padding="md">
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text)', marginBottom: 8 }}>
+              {lang === 'bn' ? 'থেরাপিস্টের নোট' : "Therapist's notes"}
+            </div>
+            <Textarea
+              placeholder={lang === 'bn' ? 'অতিরিক্ত পর্যবেক্ষণ…' : 'Any extra observations…'}
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+            />
+          </Card>
+        </div>
+      )}
+    </>
+  )
+
+  const navButtons = (
+    <div style={{
+      display: 'flex', gap: 10,
+      padding: isDesktop ? 0 : '12px 18px',
+      background: isDesktop ? 'transparent' : 'var(--color-bg)',
+      borderTop: isDesktop ? 'none' : '1px solid var(--color-border)',
+    }}>
+      <Button variant="outline" size="lg" icon={step === 1 ? X : ChevronLeft} onClick={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}>
+        {step === 1 ? (lang === 'bn' ? 'বাতিল' : 'Cancel') : (lang === 'bn' ? 'পিছনে' : 'Back')}
+      </Button>
+      <Button
+        full size="lg"
+        icon={step === STEP_LABELS.length ? Check : ChevronRight}
+        disabled={!canAdvance()}
+        onClick={() => step === STEP_LABELS.length ? handleSubmit() : setStep(step + 1)}
+      >
+        {step === STEP_LABELS.length ? (lang === 'bn' ? 'মূল্যায়ন সংরক্ষণ' : 'Save assessment') : (lang === 'bn' ? 'পরবর্তী' : 'Next')}
+      </Button>
+    </div>
+  )
+
+  const chiefBadge = chiefComplaint && (
+    <Badge variant="primary">
+      {(CATEGORIES.find(c => c.id === chiefComplaint) || {})[lang] || chiefComplaint}
+    </Badge>
+  )
+
+  return (
+    <AppShell
+      title={lang === 'bn' ? 'নতুন মূল্যায়ন' : 'New assessment'}
+      subtitle={patient.name}
+      onBack={() => step === 1 ? navigate(`/patients/${patientId}`) : setStep(step - 1)}
+      mobileHeader={!isDesktop}
+      mobileBottomNav={false}
+      contentMaxWidth={900}
+    >
+      {qLoading && <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'লোড হচ্ছে…' : 'Loading questions…'}</div>}
+
+      <div style={{ marginBottom: 16 }}>
+        {stepper}
+      </div>
+
+      {chiefComplaint && step > 1 && (
+        <div style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {chiefBadge}
+          <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+            {lang === 'bn' ? 'মূল সমস্যা' : 'Chief complaint'}
+          </span>
+        </div>
+      )}
+
+      {triggeredFlags.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <RedFlagBanner count={triggeredFlags.length} lang={lang} />
+        </div>
+      )}
+
+      {stepContent}
+
+      <div style={{ marginTop: 24 }}>
+        {navButtons}
+      </div>
+    </AppShell>
   )
 }
 
