@@ -193,6 +193,19 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
+  const loginAsDemo = () => {
+    const demoUserData = {
+      id: 'demo-user',
+      email: 'demo@physiolink.bd',
+      full_name: 'Dr. Rahman (Demo)',
+    }
+    localStorage.setItem('demoUser', JSON.stringify(demoUserData))
+    setUser(demoUserData)
+    setProfile(demoUserData)
+    setIsDemo(true)
+    setLoading(false)
+  }
+
   const signOut = async () => {
     localStorage.removeItem('demoUser')
     setIsDemo(false)
@@ -218,6 +231,7 @@ export const AuthProvider = ({ children }) => {
     signUp,
     signIn,
     signOut,
+    loginAsDemo,
     isConfigured: isSupabaseConfigured,
     isDemo,
     demoData: {

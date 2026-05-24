@@ -2,8 +2,42 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 
+// Initial demo exercises
+const INITIAL_DEMO_EXERCISES = [
+  {
+    id: 'demo-ex-1',
+    therapist_id: 'demo-user-id',
+    title: 'Knee Strengthening - Squats',
+    youtube_url: 'https://www.youtube.com/watch?v=SW_C1A-rejs',
+    description: 'Basic bodyweight squats for knee rehabilitation',
+    default_sets: 3,
+    default_reps: 10,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'demo-ex-2',
+    therapist_id: 'demo-user-id',
+    title: 'Shoulder Circles',
+    youtube_url: 'https://www.youtube.com/watch?v=4WqT5Q2-9pY',
+    description: 'Gentle shoulder mobility exercise',
+    default_sets: 2,
+    default_reps: 15,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'demo-ex-3',
+    therapist_id: 'demo-user-id',
+    title: 'Cat-Cow Stretch',
+    youtube_url: 'https://www.youtube.com/watch?v=kqnua4rHVVA',
+    description: 'Spine flexibility exercise for back pain',
+    default_sets: 3,
+    default_reps: 8,
+    created_at: new Date().toISOString(),
+  },
+]
+
 export const useExercises = () => {
-  const { user, isDemo, demoData } = useAuth()
+  const { user, isDemo } = useAuth()
   const [exercises, setExercises] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -15,9 +49,15 @@ export const useExercises = () => {
   }, [user, isDemo])
 
   const fetchExercises = async () => {
-    // Demo mode
+    // Demo mode - load from localStorage first, fallback to initial data
     if (isDemo) {
-      setExercises(demoData.exercises)
+      const stored = localStorage.getItem('demo-exercises')
+      if (stored) {
+        setExercises(JSON.parse(stored))
+      } else {
+        setExercises(INITIAL_DEMO_EXERCISES)
+        localStorage.setItem('demo-exercises', JSON.stringify(INITIAL_DEMO_EXERCISES))
+      }
       setLoading(false)
       return
     }
@@ -39,7 +79,7 @@ export const useExercises = () => {
   }
 
   const addExercise = async (exerciseData) => {
-    // Demo mode
+    // Demo mode - save to localStorage
     if (isDemo) {
       const newExercise = {
         id: `demo-ex-${Date.now()}`,
@@ -47,7 +87,9 @@ export const useExercises = () => {
         ...exerciseData,
         created_at: new Date().toISOString(),
       }
-      setExercises([newExercise, ...exercises])
+      const updated = [newExercise, ...exercises]
+      setExercises(updated)
+      localStorage.setItem('demo-exercises', JSON.stringify(updated))
       return { data: newExercise, error: null }
     }
 
@@ -70,10 +112,11 @@ export const useExercises = () => {
   }
 
   const updateExercise = async (id, updates) => {
-    // Demo mode
+    // Demo mode - save to localStorage
     if (isDemo) {
       const updated = exercises.map(e => e.id === id ? { ...e, ...updates } : e)
       setExercises(updated)
+      localStorage.setItem('demo-exercises', JSON.stringify(updated))
       return { data: updated.find(e => e.id === id), error: null }
     }
 
@@ -94,9 +137,11 @@ export const useExercises = () => {
   }
 
   const deleteExercise = async (id) => {
-    // Demo mode
+    // Demo mode - save to localStorage
     if (isDemo) {
-      setExercises(exercises.filter(e => e.id !== id))
+      const updated = exercises.filter(e => e.id !== id)
+      setExercises(updated)
+      localStorage.setItem('demo-exercises', JSON.stringify(updated))
       return { error: null }
     }
 
