@@ -12,10 +12,6 @@ const PublicRoute = ({ children }) => {
     )
   }
 
-  if (!isConfigured) {
-    return <Navigate to="/setup" replace />
-  }
-
   if (user) {
     return <Navigate to="/" replace />
   }

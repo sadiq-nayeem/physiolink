@@ -7,10 +7,13 @@ const AuthPage = lazy(() => import('./pages/AuthPage'))
 const PatientsPage = lazy(() => import('./pages/PatientsPage'))
 const PatientDetailPage = lazy(() => import('./pages/PatientDetailPage'))
 const ExercisesPage = lazy(() => import('./pages/ExercisesPage'))
+const QuestionsPage = lazy(() => import('./pages/QuestionsPage'))
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage'))
+const PlanCreatePage = lazy(() => import('./pages/PlanCreatePage'))
 const PlanDetailPage = lazy(() => import('./pages/PlanDetailPage'))
 const PublicPlanView = lazy(() => import('./pages/PublicPlanView'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage'))
 const SetupPage = lazy(() => import('./pages/SetupPage'))
 
 // Import components
@@ -47,8 +50,16 @@ export const router = [
     element: <ProtectedRoute><AssessmentPage /></ProtectedRoute>,
   },
   {
+    path: '/patients/:patientId/new-plan',
+    element: <ProtectedRoute><PlanCreatePage /></ProtectedRoute>,
+  },
+  {
     path: '/exercises',
     element: <ProtectedRoute><ExercisesPage /></ProtectedRoute>,
+  },
+  {
+    path: '/questions',
+    element: <ProtectedRoute><QuestionsPage /></ProtectedRoute>,
   },
   {
     path: '/plans/:shareToken',
@@ -61,6 +72,10 @@ export const router = [
   {
     path: '/profile',
     element: <ProtectedRoute><ProfilePage /></ProtectedRoute>,
+  },
+  {
+    path: '/appointments',
+    element: <ProtectedRoute><AppointmentsPage /></ProtectedRoute>,
   },
   {
     path: '*',
