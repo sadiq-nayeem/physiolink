@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Sun, Moon, Bell } from 'lucide-react'
+import { ArrowLeft, Sun, Moon } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useTheme } from '../../hooks/useTheme'
 import Avatar from '../ui/Avatar'
@@ -67,23 +67,7 @@ const Header = ({ title, subtitle, onBack }) => {
           {dark ? <Sun size={19} /> : <Moon size={19} />}
         </button>
 
-        <button
-          onClick={() => navigate('/profile')}
-          style={{
-            width: 40, height: 40, borderRadius: 12, border: 'none',
-            background: 'transparent', color: 'var(--color-text)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-            position: 'relative', outline: 'none',
-          }}
-        >
-          <Bell size={19} />
-          <span style={{
-            position: 'absolute', top: 6, right: 6, width: 16, height: 16,
-            background: 'var(--color-danger)', color: '#fff', borderRadius: 999,
-            fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '2px solid var(--color-bg)',
-          }}>3</span>
-        </button>
+        {/* Notification bell hidden until a real notifications system exists. */}
 
         {profile ? (
           <button onClick={() => navigate('/profile')} style={{ marginLeft: 2, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { Bell, ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 
 const DesktopHeader = ({ title, subtitle, onBack, headerRight }) => {
   const navigate = useNavigate()
@@ -41,24 +41,7 @@ const DesktopHeader = ({ title, subtitle, onBack, headerRight }) => {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {headerRight}
-        <button
-          onClick={() => navigate('/profile')}
-          aria-label="Notifications"
-          style={{
-            width: 38, height: 38, borderRadius: 11, border: '1px solid var(--color-border)',
-            background: 'var(--color-surface)', color: 'var(--color-text)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-            position: 'relative', outline: 'none',
-          }}
-        >
-          <Bell size={17} />
-          <span style={{
-            position: 'absolute', top: 5, right: 5, width: 14, height: 14,
-            background: 'var(--color-danger)', color: '#fff', borderRadius: 999,
-            fontSize: 9, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '2px solid var(--color-surface)',
-          }}>3</span>
-        </button>
+        {/* Notification bell hidden until a real notifications system exists. */}
       </div>
     </header>
   )

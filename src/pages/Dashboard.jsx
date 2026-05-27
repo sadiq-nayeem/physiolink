@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Users, TrendingUp, Target, Calendar, FlaskConical, ArrowRight, Activity, Clock } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
+import { useDashboardStats } from '../hooks/useDashboardStats'
 import { useTheme, toBn, numFmt } from '../hooks/useTheme'
 import { useIsDesktop, useIsWide } from '../hooks/useMediaQuery'
 import AppShell from '../components/layout/AppShell'
 import Card from '../components/ui/Card'
-import Badge from '../components/ui/Badge'
 import Avatar from '../components/ui/Avatar'
 import Progress from '../components/ui/Progress'
 import Sparkline from '../components/ui/Sparkline'
@@ -19,8 +19,21 @@ const greetKey = () => {
   return            { en: 'Good evening',    bn: 'শুভ সন্ধ্যা' }
 }
 
-const weeklyNew = [2, 3, 1, 4, 2, 5, 4]
-const weekLabels = { en: ['S','M','T','W','T','F','S'], bn: ['শ','র','সো','ম','ব','বৃ','শু'] }
+// Day-of-week initials indexed by Date.getDay() (0=Sun … 6=Sat).
+const DAY_INITIALS = { en: ['S','M','T','W','T','F','S'], bn: ['র','সো','ম','ব','বৃ','শু','শ'] }
+
+// Real signups for the trailing 7 days (oldest → today), plus matching labels.
+const buildWeekly = (patients, lang) => {
+  const days = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i)
+    days.push(d)
+  }
+  const sameDay = (a, b) => a.toDateString() === b.toDateString()
+  const counts = days.map(d => patients.filter(p => sameDay(new Date(p.created_at), d)).length)
+  const labels = days.map(d => DAY_INITIALS[lang][d.getDay()])
+  return { counts, labels }
+}
 
 const UPCOMING = [
   { time: '09:00', name: 'Kamal Hossain',  type: { en: 'Assessment', bn: 'মূল্যায়ন' } },
@@ -32,6 +45,7 @@ const Dashboard = () => {
   const navigate = useNavigate()
   const { profile, isDemo } = useAuth()
   const { patients } = usePatients()
+  const { compliance, activePlans } = useDashboardStats(patients)
   const { lang } = useTheme()
   const isDesktop = useIsDesktop()
   const isWide = useIsWide()
@@ -39,10 +53,12 @@ const Dashboard = () => {
 
   const today = new Date().toDateString()
   const todayCount = patients.filter(p => new Date(p.created_at).toDateString() === today).length
-  const compliance = 76
+
+  const { counts: weeklyNew, labels: wl } = buildWeekly(patients, lang)
+  const weekTotal = weeklyNew.reduce((a, b) => a + b, 0)
 
   useEffect(() => {
-    const target = { t: patients.length, p: Math.max(0, patients.length - 2), c: compliance }
+    const target = { t: patients.length, p: activePlans, c: compliance }
     const dur = 700, start = performance.now()
     let raf
     const step = now => {
@@ -52,11 +68,10 @@ const Dashboard = () => {
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [patients.length])
+  }, [patients.length, activePlans, compliance])
 
   const greet = greetKey()
   const firstName = profile?.full_name?.split(' ')[0] || (lang === 'bn' ? 'ডাক্তার' : 'Doctor')
-  const wl = weekLabels[lang]
 
   const dateStr = lang === 'bn'
     ? new Date().toLocaleDateString('bn-BD', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -159,14 +174,11 @@ const Dashboard = () => {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
                   <span style={{ fontSize: isDesktop ? 36 : 32, fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.03em', fontVariantNumeric: 'tabular-nums' }}>
-                    {numFmt(lang, weeklyNew.reduce((a, b) => a + b, 0))}
+                    {numFmt(lang, weekTotal)}
                   </span>
-                  <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'এই সপ্তাহ' : 'this week'}</span>
+                  <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{lang === 'bn' ? 'নতুন রোগী এই সপ্তাহ' : 'new patients this week'}</span>
                 </div>
               </div>
-              <Badge variant="success" dot style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <TrendingUp size={11} /> +25%
-              </Badge>
             </div>
             <Sparkline data={weeklyNew} width={isDesktop ? 900 : 560} height={isDesktop ? 80 : 52} id="weekly" />
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>

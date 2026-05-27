@@ -101,6 +101,11 @@ export const AuthProvider = ({ children }) => {
       return
     }
 
+    // Safety net: never let the splash spinner hang forever. If getSession
+    // stalls (stale token refresh, offline, SW serving a broken bundle), flip
+    // loading off after a few seconds so the app renders instead of looping.
+    const failsafe = setTimeout(() => setLoading(false), 5000)
+
     // Check active session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null)
@@ -109,20 +114,25 @@ export const AuthProvider = ({ children }) => {
       } else {
         setLoading(false)
       }
-    })
+    }).catch(() => setLoading(false))
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    // Listen for auth changes. The callback MUST stay synchronous — awaiting
+    // other supabase calls (e.g. fetchProfile) inside it can deadlock the auth
+    // lock and hang the app. Defer the profile fetch instead.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null)
       if (session?.user) {
-        await fetchProfile(session.user.id)
+        setTimeout(() => fetchProfile(session.user.id), 0)
       } else {
         setProfile(null)
+        setLoading(false)
       }
-      setLoading(false)
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      clearTimeout(failsafe)
+      subscription.unsubscribe()
+    }
   }, [])
 
   const fetchProfile = async (userId) => {
@@ -152,24 +162,18 @@ export const AuthProvider = ({ children }) => {
     }
 
     try {
-      const { data, error } = await supabase.auth.signUp({
+      // Profile row is created by the `on_auth_user_created` DB trigger,
+      // which reads full_name from user metadata. No client insert needed
+      // (it would fail RLS when email confirmation leaves no active session).
+      const { error } = await supabase.auth.signUp({
         email,
         password,
+        options: {
+          data: { full_name: fullName },
+        },
       })
 
       if (error) throw error
-
-      if (data.user) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            id: data.user.id,
-            email: data.user.email,
-            full_name: fullName,
-          })
-
-        if (profileError) throw profileError
-      }
 
       return { error: null }
     } catch (error) {
@@ -210,15 +214,16 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('demoUser')
     setIsDemo(false)
 
-    if (!isSupabaseConfigured) {
-      setUser(null)
-      setProfile(null)
-      return
-    }
+    // Always clear local auth state immediately. A demo user has no real
+    // Supabase session, so onAuthStateChange never fires SIGNED_OUT — relying
+    // on it left `user` set and the app "logged in" until a cache wipe.
+    setUser(null)
+    setProfile(null)
+
+    if (!isSupabaseConfigured) return
 
     try {
       await supabase.auth.signOut()
-      setProfile(null)
     } catch (error) {
       console.error('Error signing out:', error)
     }
