@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
@@ -7,6 +7,7 @@ const toBn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'
 
 const PublicPlanView = () => {
   const { shareToken } = useParams()
+  const [searchParams] = useSearchParams()
   const [plan, setPlan] = useState(null)
   const [patient, setPatient] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -18,7 +19,24 @@ const PublicPlanView = () => {
     const stored = localStorage.getItem(`public-done-${shareToken}`)
     if (stored) setCompleted(JSON.parse(stored))
 
-    // Try demo first
+    // URL-encoded demo payload — works cross-browser/device
+    const dParam = searchParams.get('d')
+    if (dParam) {
+      try {
+        const payload = JSON.parse(decodeURIComponent(atob(dParam)))
+        setPlan({
+          exercises: payload.exercises || [],
+          assessment_data: payload.assessment_data || {},
+          created_at: payload.created_at || new Date().toISOString(),
+          share_token: shareToken,
+        })
+        if (payload.patient_name) setPatient({ name: payload.patient_name, condition: payload.patient_condition })
+        setLoading(false)
+        return
+      } catch (_) { /* fall through */ }
+    }
+
+    // Try same-browser demo localStorage
     const raw = localStorage.getItem(`demo-plan-${shareToken}`)
     if (raw) {
       const p = JSON.parse(raw)

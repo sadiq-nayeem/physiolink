@@ -50,7 +50,18 @@ const PlanDetailPage = () => {
     }
   }, [shareToken, isDemo, patients])
 
-  const shareUrl = `${window.location.origin}/view/${shareToken}`
+  const shareUrl = (() => {
+    const base = `${window.location.origin}/view/${shareToken}`
+    if (!isDemo || !plan) return base
+    const payload = JSON.stringify({
+      exercises: plan.exercises,
+      assessment_data: plan.assessment_data,
+      created_at: plan.created_at,
+      patient_name: patient?.name,
+      patient_condition: patient?.condition,
+    })
+    return `${base}?d=${btoa(encodeURIComponent(payload))}`
+  })()
   const waMsg = lang === 'bn'
     ? `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${shareUrl}`
     : `Hi, your physiotherapy exercise plan is ready: ${shareUrl}`
