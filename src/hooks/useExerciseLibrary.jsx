@@ -43,11 +43,11 @@ export const useExerciseLibrary = () => {
   }
 
   // Normalize library exercise → plan exercise format
-  const toPlannedExercise = (ex, lang) => ({
+  const toPlannedExercise = (ex) => ({
     id: ex.id,
-    title: lang === 'bn' ? (ex.title_bn || ex.title_en) : ex.title_en,
+    title: ex.title_en,
     youtube_url: ex.video_url || '',
-    description: lang === 'bn' ? (ex.purpose_bn || ex.purpose) : ex.purpose,
+    description: ex.purpose || '',
     default_sets: ex.default_sets,
     default_reps: ex.default_reps,
     default_hold_sec: ex.default_hold_sec || null,

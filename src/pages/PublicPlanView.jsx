@@ -23,7 +23,7 @@ const PublicPlanView = () => {
     const dParam = searchParams.get('d')
     if (dParam) {
       try {
-        const payload = JSON.parse(decodeURIComponent(atob(dParam)))
+        const payload = JSON.parse(atob(dParam))
         setPlan({
           exercises: payload.exercises || [],
           assessment_data: payload.assessment_data || {},

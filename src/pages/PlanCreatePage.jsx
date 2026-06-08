@@ -83,7 +83,7 @@ const PlanCreatePage = () => {
       assessment_id: assessmentId || null,
       share_token: token,
       assessment_data: { pain_level: pain, goals },
-      exercises: libraryExercises.filter(e => selected.has(e.id)).map(e => toPlannedExercise(e, lang)),
+      exercises: libraryExercises.filter(e => selected.has(e.id)).map(e => toPlannedExercise(e)),
       created_at: new Date().toISOString(),
     }
     const existing = JSON.parse(localStorage.getItem(`demo-plans-${patientId}`) || '[]')
