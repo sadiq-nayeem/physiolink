@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Check, X, ChevronRight, ChevronLeft, Play } from 'lucide-react'
+import { Check, X, ChevronRight, ChevronLeft, Play, Search } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
-import { useExercises } from '../hooks/useExercises'
+import { useExerciseLibrary, CATEGORIES } from '../hooks/useExerciseLibrary'
 import { useAssessments } from '../hooks/useAssessments'
 import { useTheme } from '../hooks/useTheme'
 import { useIsDesktop, useIsWide } from '../hooks/useMediaQuery'
@@ -13,6 +13,7 @@ import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Avatar from '../components/ui/Avatar'
 import Textarea from '../components/ui/Textarea'
+import Input from '../components/ui/Input'
 import PainScale from '../components/assessment/inputs/PainScale'
 
 const STEP_LABELS = [
@@ -28,7 +29,7 @@ const PlanCreatePage = () => {
   const navigate = useNavigate()
   const { isDemo } = useAuth()
   const { patients } = usePatients()
-  const { exercises, getYoutubeId } = useExercises()
+  const { exercises: libraryExercises, getYoutubeId, toPlannedExercise } = useExerciseLibrary()
   const { assessments, getById } = useAssessments(patientId)
   const { lang } = useTheme()
   const isDesktop = useIsDesktop()
@@ -41,6 +42,8 @@ const PlanCreatePage = () => {
   const [selected, setSelected] = useState(new Set())
   const [done, setDone] = useState(false)
   const [shareToken, setShareToken] = useState(null)
+  const [catFilter, setCatFilter] = useState('all')
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     setPatient(patients.find(p => p.id === patientId) || null)
@@ -58,6 +61,19 @@ const PlanCreatePage = () => {
 
   const toggleEx = id => setSelected(prev => { const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s })
 
+  const filteredExercises = useMemo(() => {
+    let ex = libraryExercises
+    if (catFilter !== 'all') ex = ex.filter(e => e.category === catFilter)
+    if (search.trim()) {
+      const q = search.toLowerCase()
+      ex = ex.filter(e =>
+        (e.title_en || '').toLowerCase().includes(q) ||
+        (e.title_bn || '').includes(q)
+      )
+    }
+    return ex
+  }, [libraryExercises, catFilter, search])
+
   const handleCreate = () => {
     const token = crypto.randomUUID()
     setShareToken(token)
@@ -67,7 +83,7 @@ const PlanCreatePage = () => {
       assessment_id: assessmentId || null,
       share_token: token,
       assessment_data: { pain_level: pain, goals },
-      exercises: exercises.filter(e => selected.has(e.id)).map(e => ({ ...e, assigned_sets: e.default_sets, assigned_reps: e.default_reps })),
+      exercises: libraryExercises.filter(e => selected.has(e.id)).map(e => toPlannedExercise(e, lang)),
       created_at: new Date().toISOString(),
     }
     const existing = JSON.parse(localStorage.getItem(`demo-plans-${patientId}`) || '[]')
@@ -155,27 +171,61 @@ const PlanCreatePage = () => {
 
       {step === 2 && (
         <div>
-          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 12 }}>
-            {lang === 'bn' ? `${selected.size}টি নির্বাচিত` : `${selected.size} selected`}
+          {/* Search */}
+          <div style={{ marginBottom: 10 }}>
+            <Input
+              icon={Search}
+              placeholder={lang === 'bn' ? 'ব্যায়াম খুঁজুন…' : 'Search exercises…'}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
           </div>
+
+          {/* Category filter */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+            {[{ key: 'all', en: 'All', bn: 'সব' }, ...CATEGORIES].map(c => (
+              <button
+                key={c.key}
+                onClick={() => setCatFilter(c.key)}
+                style={{
+                  height: 30, padding: '0 12px', borderRadius: 20,
+                  border: `1.5px solid ${catFilter === c.key ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                  background: catFilter === c.key ? 'var(--color-primary-soft)' : 'transparent',
+                  color: catFilter === c.key ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                  fontSize: 12, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+                }}
+              >
+                {lang === 'bn' ? c.bn : c.en}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 10 }}>
+            {lang === 'bn'
+              ? `${selected.size}টি নির্বাচিত · ${filteredExercises.length}টি দেখাচ্ছে`
+              : `${selected.size} selected · ${filteredExercises.length} shown`}
+          </div>
+
           <div style={{
             display: 'grid',
             gridTemplateColumns: isWide ? 'repeat(3, 1fr)' : isDesktop ? 'repeat(2, 1fr)' : '1fr',
             gap: 10,
           }}>
-            {exercises.map(e => {
+            {filteredExercises.map(e => {
               const sel = selected.has(e.id)
-              const thumb = getYoutubeId(e.youtube_url)
+              const thumb = getYoutubeId(e.video_url)
+              const title = lang === 'bn' ? (e.title_bn || e.title_en) : e.title_en
+              const cat = CATEGORIES.find(c => c.key === e.category)
               return (
-                <Card key={e.id} padding="sm" onClick={() => toggleEx(e.id)} style={{ borderColor: sel ? 'var(--color-primary)' : 'var(--color-border)', background: sel ? 'var(--color-primary-soft)' : 'var(--color-surface)' }}>
+                <Card key={e.id} padding="sm" onClick={() => toggleEx(e.id)} style={{ borderColor: sel ? 'var(--color-primary)' : 'var(--color-border)', background: sel ? 'var(--color-primary-soft)' : 'var(--color-surface)', cursor: 'pointer' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{ width: 56, height: 56, borderRadius: 10, flexShrink: 0, background: thumb ? `url(https://img.youtube.com/vi/${thumb}/mqdefault.jpg) center/cover` : 'var(--color-surface-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {!thumb && <Play size={14} style={{ color: 'var(--color-text-muted)' }} />}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)' }}>{e.title}</div>
-                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                        {lang === 'bn' ? `${e.default_sets} সেট × ${e.default_reps} বার` : `${e.default_sets} sets × ${e.default_reps} reps`}
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text)', lineHeight: 1.3 }}>{title}</div>
+                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                        {cat ? (lang === 'bn' ? cat.bn : cat.en) : ''} · {lang === 'bn' ? `${e.default_sets} সেট × ${e.default_reps} বার` : `${e.default_sets}×${e.default_reps}`}
                       </div>
                     </div>
                     <div style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0, background: sel ? 'var(--color-primary)' : 'transparent', border: `1.5px solid ${sel ? 'var(--color-primary)' : 'var(--color-border-strong)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -215,16 +265,16 @@ const PlanCreatePage = () => {
           </Card>
           <Card padding="md" style={{ gridColumn: isWide ? '1 / -1' : undefined }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 10 }}>
-              {lang === 'bn' ? `${selected.size}টি ব্যায়াম` : `${selected.size} exercises`}
+              {lang === 'bn' ? `${selected.size}টি ব্যায়াম নির্বাচিত` : `${selected.size} exercises selected`}
             </div>
             <div style={{
               display: 'grid',
               gridTemplateColumns: isDesktop ? '1fr 1fr' : '1fr',
               gap: 8,
             }}>
-              {exercises.filter(e => selected.has(e.id)).map(e => (
+              {libraryExercises.filter(e => selected.has(e.id)).map(e => (
                 <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 8, background: 'var(--color-surface-muted)' }}>
-                  <span style={{ fontSize: 14, color: 'var(--color-text)' }}>{e.title}</span>
+                  <span style={{ fontSize: 14, color: 'var(--color-text)' }}>{lang === 'bn' ? (e.title_bn || e.title_en) : e.title_en}</span>
                   <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{e.default_sets}×{e.default_reps}</span>
                 </div>
               ))}
