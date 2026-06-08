@@ -60,7 +60,7 @@ const PlanDetailPage = () => {
       patient_name: patient?.name,
       patient_condition: patient?.condition,
     })
-    return `${base}?d=${btoa(encodeURIComponent(payload))}`
+    return `${base}?d=${encodeURIComponent(btoa(encodeURIComponent(payload)))}`
   })()
   const waMsg = lang === 'bn'
     ? `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${shareUrl}`
