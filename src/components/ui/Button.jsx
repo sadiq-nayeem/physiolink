@@ -54,7 +54,7 @@ const Button = ({
     transition: 'transform 0.1s ease',
     outline: 'none',
     whiteSpace: 'nowrap',
-    flexShrink: 0,
+    ...(full ? { flex: '1 1 0%', minWidth: 0 } : { flexShrink: 0 }),
     ...extraStyle,
   }
 
