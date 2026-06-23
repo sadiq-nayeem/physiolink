@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Copy, Check, Play } from 'lucide-react'
+import { Copy, Check, Play, FileText } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
@@ -62,12 +62,14 @@ const PlanDetailPage = () => {
     })
     return `${base}?d=${btoa(payload)}`
   })()
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=10&data=${encodeURIComponent(shareUrl)}`
   const waMsg = lang === 'bn'
     ? `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${shareUrl}`
     : `Hi, your physiotherapy exercise plan is ready: ${shareUrl}`
 
   const shareOnWhatsApp = () => window.open(`https://wa.me/?text=${encodeURIComponent(waMsg)}`, '_blank')
   const copyLink = () => { navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 1500) }
+  const exportPrescription = () => window.print()
 
   if (loading) return (
     <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -122,6 +124,9 @@ const PlanDetailPage = () => {
         <Button variant="outline" size="md" icon={copied ? Check : Copy} onClick={copyLink}>
           {copied ? (lang === 'bn' ? 'হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}
         </Button>
+        <Button variant="outline" size="md" icon={FileText} onClick={exportPrescription}>
+          PDF
+        </Button>
       </div>
     </Card>
   )
@@ -161,6 +166,100 @@ const PlanDetailPage = () => {
     </>
   )
 
+  const prescriptionPrint = (
+    <div className="prescription-print-sheet">
+      <div className="prescription-header">
+        <div>
+          <div className="prescription-brand">PhysioLink BD</div>
+          <h1>Physiotherapy Prescription</h1>
+        </div>
+        <div className="prescription-date">
+          {new Date(plan.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+        </div>
+      </div>
+
+      <section className="prescription-section">
+        <h2>Patient</h2>
+        <div className="prescription-grid">
+          <div>
+            <span>Name</span>
+            <strong>{patient?.name || 'Unknown patient'}</strong>
+          </div>
+          <div>
+            <span>Phone</span>
+            <strong>{patient?.phone || '-'}</strong>
+          </div>
+          <div>
+            <span>Condition</span>
+            <strong>{patient?.condition || '-'}</strong>
+          </div>
+          <div>
+            <span>Pain level</span>
+            <strong>{plan.assessment_data?.pain_level ?? '-'}/10</strong>
+          </div>
+        </div>
+        {(plan.assessment_data?.goals || plan.assessment_data?.primary_goal) && (
+          <div className="prescription-note">
+            <span>Goal</span>
+            <p>{plan.assessment_data.goals || plan.assessment_data.primary_goal}</p>
+          </div>
+        )}
+      </section>
+
+      <section className="prescription-section prescription-qr">
+        <div>
+          <h2>Patient QR Code</h2>
+          <p>Scan to open the live exercise plan with videos and completion tracking.</p>
+        </div>
+        <img src={qrCodeUrl} alt="QR code for patient exercise plan" />
+      </section>
+
+      <section className="prescription-section">
+        <h2>Exercise Plan</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Exercise</th>
+              <th>Sets</th>
+              <th>Reps</th>
+              <th>How to do it</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exercises.map((e, i) => (
+              <tr key={e.id || i}>
+                <td>{i + 1}</td>
+                <td>{e.title}</td>
+                <td>{e.assigned_sets || e.default_sets || '-'}</td>
+                <td>{e.assigned_reps || e.default_reps || '-'}</td>
+                <td>
+                  {e.description && <p>{e.description}</p>}
+                  {e.starting_position && <p><strong>Start:</strong> {e.starting_position}</p>}
+                  {Array.isArray(e.steps) && e.steps.length > 0 && (
+                    <ol>
+                      {e.steps.map((step, stepIndex) => <li key={stepIndex}>{step}</li>)}
+                    </ol>
+                  )}
+                  {e.precautions && <p><strong>Care:</strong> {e.precautions}</p>}
+                  {!e.description && !e.starting_position && (!Array.isArray(e.steps) || e.steps.length === 0) && !e.precautions && '-'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <div className="prescription-footer">
+        <div>
+          <span>Therapist signature</span>
+          <strong>________________________</strong>
+        </div>
+        <div>Generated by PhysioLink BD</div>
+      </div>
+    </div>
+  )
+
   return (
     <AppShell
       title={isDesktop ? (lang === 'bn' ? 'চিকিৎসা পরিকল্পনা' : 'Treatment plan') : undefined}
@@ -168,6 +267,7 @@ const PlanDetailPage = () => {
       onBack={() => navigate(patient ? `/patients/${patient.id}` : '/patients')}
       mobileHeader={!isDesktop}
     >
+      {prescriptionPrint}
       {!isDesktop && headerCard}
 
       <div style={{
@@ -183,6 +283,218 @@ const PlanDetailPage = () => {
           {exercisesList}
         </div>
       </div>
+      <style>{`
+        .prescription-print-sheet {
+          display: none;
+        }
+
+        @media print {
+          @page {
+            size: A4;
+            margin: 14mm;
+          }
+
+          body {
+            background: #fff !important;
+          }
+
+          body * {
+            visibility: hidden !important;
+          }
+
+          .prescription-print-sheet,
+          .prescription-print-sheet * {
+            visibility: visible !important;
+          }
+
+          .prescription-print-sheet {
+            display: block;
+            position: absolute;
+            inset: 0 auto auto 0;
+            width: 100%;
+            color: #111827;
+            font-family: Lexend, Arial, sans-serif;
+          }
+
+          .prescription-header {
+            display: flex;
+            justify-content: space-between;
+            gap: 24px;
+            border-bottom: 2px solid #0d7ff2;
+            padding-bottom: 18px;
+            margin-bottom: 22px;
+          }
+
+          .prescription-brand {
+            color: #0d7ff2;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+          }
+
+          .prescription-header h1 {
+            margin: 6px 0 0;
+            font-size: 26px;
+            line-height: 1.2;
+          }
+
+          .prescription-date {
+            color: #475569;
+            font-size: 13px;
+            white-space: nowrap;
+          }
+
+          .prescription-section {
+            break-inside: avoid;
+            margin-bottom: 22px;
+          }
+
+          .prescription-section h2 {
+            margin: 0 0 10px;
+            color: #0f172a;
+            font-size: 14px;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+          }
+
+          .prescription-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+          }
+
+          .prescription-grid div,
+          .prescription-note {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px 12px;
+          }
+
+          .prescription-grid span,
+          .prescription-note span,
+          .prescription-footer span {
+            display: block;
+            margin-bottom: 4px;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .05em;
+            text-transform: uppercase;
+          }
+
+          .prescription-grid strong {
+            font-size: 14px;
+          }
+
+          .prescription-note {
+            margin-top: 12px;
+          }
+
+          .prescription-note p {
+            margin: 0;
+            font-size: 13px;
+            line-height: 1.5;
+          }
+
+          .prescription-qr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 14px 16px;
+          }
+
+          .prescription-qr h2 {
+            margin-bottom: 6px;
+          }
+
+          .prescription-qr p {
+            max-width: 360px;
+            margin: 0;
+            color: #475569;
+            font-size: 13px;
+            line-height: 1.5;
+          }
+
+          .prescription-qr img {
+            width: 112px;
+            height: 112px;
+            flex: 0 0 auto;
+          }
+
+          .prescription-section table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+          }
+
+          .prescription-section th,
+          .prescription-section td {
+            border: 1px solid #cbd5e1;
+            padding: 9px 8px;
+            text-align: left;
+            vertical-align: top;
+          }
+
+          .prescription-section th {
+            background: #eef6ff;
+            color: #0f172a;
+            font-size: 11px;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+          }
+
+          .prescription-section td p {
+            margin: 0 0 6px;
+            line-height: 1.45;
+          }
+
+          .prescription-section td p:last-child {
+            margin-bottom: 0;
+          }
+
+          .prescription-section td ol {
+            margin: 6px 0;
+            padding-left: 18px;
+          }
+
+          .prescription-section td li {
+            margin-bottom: 3px;
+            line-height: 1.4;
+          }
+
+          .prescription-section th:first-child,
+          .prescription-section td:first-child,
+          .prescription-section th:nth-child(3),
+          .prescription-section td:nth-child(3),
+          .prescription-section th:nth-child(4),
+          .prescription-section td:nth-child(4) {
+            width: 52px;
+            text-align: center;
+          }
+
+          .prescription-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: end;
+            gap: 24px;
+            border-top: 1px solid #cbd5e1;
+            padding-top: 22px;
+            margin-top: 34px;
+            color: #64748b;
+            font-size: 12px;
+          }
+
+          .prescription-footer strong {
+            color: #111827;
+            font-size: 14px;
+            font-weight: 500;
+          }
+        }
+      `}</style>
     </AppShell>
   )
 }

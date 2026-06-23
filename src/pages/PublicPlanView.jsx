@@ -193,6 +193,29 @@ const PublicPlanView = () => {
                 <div style={{ padding: '0 18px 14px', fontSize: 15, color: '#4A7065', lineHeight: 1.6 }}>{ex.description}</div>
               )}
 
+              {(ex.starting_position || (Array.isArray(ex.steps) && ex.steps.length > 0) || ex.precautions) && (
+                <div style={{ padding: '0 18px 16px', color: '#0F1A14' }}>
+                  {ex.starting_position && (
+                    <div style={{ background: '#F0F7F4', borderRadius: 12, padding: '12px 14px', marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: '#0B6E4F', textTransform: 'uppercase', letterSpacing: '.06em', marginBottom: 4 }}>শুরুর অবস্থান</div>
+                      <div style={{ fontSize: 15, lineHeight: 1.55 }}>{ex.starting_position}</div>
+                    </div>
+                  )}
+                  {Array.isArray(ex.steps) && ex.steps.length > 0 && (
+                    <ol style={{ margin: 0, paddingLeft: 22, fontSize: 15, lineHeight: 1.6 }}>
+                      {ex.steps.map((step, stepIndex) => (
+                        <li key={stepIndex} style={{ marginBottom: 6 }}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {ex.precautions && (
+                    <div style={{ marginTop: 12, background: '#FFF7ED', borderRadius: 12, padding: '12px 14px', color: '#7C2D12', fontSize: 15, lineHeight: 1.55 }}>
+                      <strong>সতর্কতা: </strong>{ex.precautions}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* YouTube expand toggle */}
               {ytId && (
                 <div>
