@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
-import { useExercises } from '../hooks/useExercises'
+import { useExerciseLibrary } from '../hooks/useExerciseLibrary'
 import { useTheme, numFmt } from '../hooks/useTheme'
 import { useIsDesktop, useIsWide } from '../hooks/useMediaQuery'
 import AppShell from '../components/layout/AppShell'
@@ -21,7 +21,7 @@ const ProfilePage = () => {
   const navigate = useNavigate()
   const { profile, signOut } = useAuth()
   const { patients } = usePatients()
-  const { exercises } = useExercises()
+  const { exercises } = useExerciseLibrary()
   const { lang } = useTheme()
   const isDesktop = useIsDesktop()
   const isWide = useIsWide()

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Copy, Check, Play, FileText } from 'lucide-react'
+import QRCode from 'qrcode'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { usePatients } from '../hooks/usePatients'
@@ -29,6 +30,7 @@ const PlanDetailPage = () => {
   const [patient, setPatient] = useState(null)
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [qrDataUrl, setQrDataUrl] = useState('')
 
   useEffect(() => {
     if (isDemo) {
@@ -50,9 +52,9 @@ const PlanDetailPage = () => {
     }
   }, [shareToken, isDemo, patients])
 
+  const patientPlanUrl = `${window.location.origin}/view/${shareToken}`
   const shareUrl = (() => {
-    const base = `${window.location.origin}/view/${shareToken}`
-    if (!isDemo || !plan) return base
+    if (!isDemo || !plan) return patientPlanUrl
     const payload = JSON.stringify({
       exercises: plan.exercises,
       assessment_data: plan.assessment_data,
@@ -60,9 +62,8 @@ const PlanDetailPage = () => {
       patient_name: patient?.name,
       patient_condition: patient?.condition,
     })
-    return `${base}?d=${btoa(payload)}`
+    return `${patientPlanUrl}?d=${btoa(payload)}`
   })()
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=10&data=${encodeURIComponent(shareUrl)}`
   const waMsg = lang === 'bn'
     ? `আসসালামু আলাইকুম। আপনার ফিজিওথেরাপি ব্যায়াম পরিকল্পনা এখানে: ${shareUrl}`
     : `Hi, your physiotherapy exercise plan is ready: ${shareUrl}`
@@ -70,6 +71,15 @@ const PlanDetailPage = () => {
   const shareOnWhatsApp = () => window.open(`https://wa.me/?text=${encodeURIComponent(waMsg)}`, '_blank')
   const copyLink = () => { navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 1500) }
   const exportPrescription = () => window.print()
+
+  useEffect(() => {
+    QRCode.toDataURL(patientPlanUrl, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      width: 180,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    }).then(setQrDataUrl).catch(() => setQrDataUrl(''))
+  }, [patientPlanUrl])
 
   if (loading) return (
     <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -211,7 +221,7 @@ const PlanDetailPage = () => {
           <h2>Patient QR Code</h2>
           <p>Scan to open the live exercise plan with videos and completion tracking.</p>
         </div>
-        <img src={qrCodeUrl} alt="QR code for patient exercise plan" />
+        {qrDataUrl && <img src={qrDataUrl} alt="QR code for patient exercise plan" />}
       </section>
 
       <section className="prescription-section">

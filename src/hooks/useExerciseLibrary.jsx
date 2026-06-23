@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import { useAuth } from './useAuth'
 import libraryData from '../../exercise_library.json'
 
 export const CATEGORIES = [
@@ -12,29 +13,126 @@ export const CATEGORIES = [
 ]
 
 export const useExerciseLibrary = () => {
+  const { user } = useAuth()
   const [exercises, setExercises] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const getDemoExercises = () => {
+    const custom = JSON.parse(localStorage.getItem('demo-exercise-library-custom') || '[]')
+    return [...libraryData.exercises, ...custom]
+  }
 
   useEffect(() => {
+    fetchExercises()
+  }, [user?.id])
+
+  const fetchExercises = async () => {
     if (!isSupabaseConfigured) {
-      setExercises(libraryData.exercises)
+      setExercises(getDemoExercises())
       setLoading(false)
       return
     }
 
-    supabase
-      .from('exercise_library')
-      .select('*')
-      .order('category')
-      .then(({ data, error }) => {
-        if (error || !data?.length) {
-          setExercises(libraryData.exercises)
-        } else {
-          setExercises(data)
-        }
-        setLoading(false)
-      })
-  }, [])
+    try {
+      setLoading(true)
+      const { data, error } = await supabase
+        .from('exercise_library')
+        .select('*')
+        .order('category')
+        .order('title_en')
+
+      if (error) throw error
+      setExercises(data?.length ? data : libraryData.exercises)
+    } catch (err) {
+      setError(err.message)
+      setExercises(libraryData.exercises)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const addExercise = async exerciseData => {
+    if (!isSupabaseConfigured) {
+      const newExercise = {
+        id: `custom-${Date.now()}`,
+        ...exerciseData,
+        source: 'custom',
+        created_by: 'demo-user-id',
+        created_at: new Date().toISOString(),
+      }
+      const custom = JSON.parse(localStorage.getItem('demo-exercise-library-custom') || '[]')
+      localStorage.setItem('demo-exercise-library-custom', JSON.stringify([...custom, newExercise]))
+      setExercises(getDemoExercises())
+      return { data: newExercise, error: null }
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('exercise_library')
+        .insert({
+          ...exerciseData,
+          id: `custom-${crypto.randomUUID()}`,
+          source: 'custom',
+          created_by: user?.id,
+        })
+        .select()
+        .single()
+
+      if (error) throw error
+      setExercises(prev => [...prev, data])
+      return { data, error: null }
+    } catch (err) {
+      return { data: null, error: err.message }
+    }
+  }
+
+  const updateExercise = async (id, updates) => {
+    if (!isSupabaseConfigured) {
+      const custom = JSON.parse(localStorage.getItem('demo-exercise-library-custom') || '[]')
+      const updated = custom.map(e => e.id === id ? { ...e, ...updates } : e)
+      localStorage.setItem('demo-exercise-library-custom', JSON.stringify(updated))
+      setExercises(getDemoExercises())
+      return { data: updated.find(e => e.id === id), error: null }
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('exercise_library')
+        .update(updates)
+        .eq('id', id)
+        .select()
+        .single()
+
+      if (error) throw error
+      setExercises(prev => prev.map(e => e.id === id ? data : e))
+      return { data, error: null }
+    } catch (err) {
+      return { data: null, error: err.message }
+    }
+  }
+
+  const deleteExercise = async id => {
+    if (!isSupabaseConfigured) {
+      const custom = JSON.parse(localStorage.getItem('demo-exercise-library-custom') || '[]')
+      localStorage.setItem('demo-exercise-library-custom', JSON.stringify(custom.filter(e => e.id !== id)))
+      setExercises(getDemoExercises())
+      return { error: null }
+    }
+
+    try {
+      const { error } = await supabase
+        .from('exercise_library')
+        .delete()
+        .eq('id', id)
+
+      if (error) throw error
+      setExercises(prev => prev.filter(e => e.id !== id))
+      return { error: null }
+    } catch (err) {
+      return { error: err.message }
+    }
+  }
 
   const getYoutubeId = url => {
     if (!url) return null
@@ -60,5 +158,15 @@ export const useExerciseLibrary = () => {
     difficulty: ex.difficulty,
   })
 
-  return { exercises, loading, getYoutubeId, toPlannedExercise }
+  return {
+    exercises,
+    loading,
+    error,
+    addExercise,
+    updateExercise,
+    deleteExercise,
+    refetch: fetchExercises,
+    getYoutubeId,
+    toPlannedExercise,
+  }
 }

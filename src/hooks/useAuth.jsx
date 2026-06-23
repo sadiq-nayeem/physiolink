@@ -35,39 +35,6 @@ const DEMO_PATIENTS = [
   },
 ]
 
-const DEMO_EXERCISES = [
-  {
-    id: 'demo-ex-1',
-    therapist_id: 'demo-user-id',
-    title: 'Knee Strengthening - Squats',
-    youtube_url: 'https://www.youtube.com/watch?v=SW_C1A-rejs',
-    description: 'Basic bodyweight squats for knee rehabilitation',
-    default_sets: 3,
-    default_reps: 10,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'demo-ex-2',
-    therapist_id: 'demo-user-id',
-    title: 'Shoulder Circles',
-    youtube_url: 'https://www.youtube.com/watch?v=4WqT5Q2-9pY',
-    description: 'Gentle shoulder mobility exercise',
-    default_sets: 2,
-    default_reps: 15,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'demo-ex-3',
-    therapist_id: 'demo-user-id',
-    title: 'Cat-Cow Stretch',
-    youtube_url: 'https://www.youtube.com/watch?v=kqnua4rHVVA',
-    description: 'Spine flexibility exercise for back pain',
-    default_sets: 3,
-    default_reps: 8,
-    created_at: new Date().toISOString(),
-  },
-]
-
 const AuthContext = createContext({})
 
 export const useAuth = () => {
@@ -241,7 +208,6 @@ export const AuthProvider = ({ children }) => {
     isDemo,
     demoData: {
       patients: DEMO_PATIENTS,
-      exercises: DEMO_EXERCISES,
     },
   }
 
