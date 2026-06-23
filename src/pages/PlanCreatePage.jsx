@@ -40,10 +40,9 @@ const PlanCreatePage = () => {
   const [pain, setPain] = useState(5)
   const [goals, setGoals] = useState('')
   const [selected, setSelected] = useState(new Set())
-  const [done, setDone] = useState(false)
-  const [shareToken, setShareToken] = useState(null)
   const [catFilter, setCatFilter] = useState('all')
   const [search, setSearch] = useState('')
+  const done = false
 
   useEffect(() => {
     setPatient(patients.find(p => p.id === patientId) || null)
@@ -76,7 +75,6 @@ const PlanCreatePage = () => {
 
   const handleCreate = () => {
     const token = crypto.randomUUID()
-    setShareToken(token)
     const planData = {
       id: crypto.randomUUID(),
       patient_id: patientId,
@@ -89,7 +87,7 @@ const PlanCreatePage = () => {
     const existing = JSON.parse(localStorage.getItem(`demo-plans-${patientId}`) || '[]')
     localStorage.setItem(`demo-plans-${patientId}`, JSON.stringify([planData, ...existing]))
     localStorage.setItem(`demo-plan-${token}`, JSON.stringify(planData))
-    setDone(true)
+    navigate(`/plans/${token}`)
   }
 
   if (!patient) return (
